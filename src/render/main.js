@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { createScene } from './scene.js';
 import { loadVehicleAssets, RacerRig, TrafficRig, makeGhostBike } from './vehicles.js';
-import { makeProps } from './props.js';
+import * as scenery from './props.js';
 import { buildWorld } from './world.js';
 import { createUI } from './ui.js';
 import { loadLook, ENV_STATE, setAnisotropy } from './materials.js';
@@ -33,18 +33,27 @@ async function main() {
   const setFxHalf = (duo) => { document.body.classList.toggle('duo', duo); speedfx[1].style.display = hitfx[1].style.display = duo ? 'block' : 'none'; };
   const fxLayer = document.getElementById('fx');
 
-  ui.bootMsg('Loading photoreal bikes & textures...');
+  const launcher = document.getElementById('launch');
+  ui.bootMsg('Loading bikes and scenery…');
   let sc;
   try { sc = createScene(document.getElementById('game')); }
   catch (error) {
     if (!/WebGL context/i.test(error.message)) throw error;
+    launcher?.close();
     ui.bootMsg('3D graphics unavailable. Enable graphics acceleration or open this game in a browser with WebGL 2.');
     return;
   }
   TB.sc = sc;
   const fx3d = createFX(sc.scene);
-  await loadVehicleAssets();
-  const props = makeProps();
+  // On the compact site start all three downloads together. Reuse loadLook's
+  // cache when the requested world is mounted.
+  if (PERF.compact) {
+    const initial = TB.tracks[Number(param('race', param('sel', 0)))] || TB.tracks[0];
+    const bikes = loadVehicleAssets(fraction => ui.bootMsg(fraction === 1
+      ? 'Preparing track…' : 'Loading vehicles · ' + Math.round(100 * fraction) + '%'));
+    await Promise.all([scenery.propsReady, bikes, loadLook(initial.env.kind, sc.renderer)]);
+  } else await loadVehicleAssets();
+  const props = scenery.makeProps();
   const { scene, camera, camera2 } = sc;
   TB.duoAllowed = !PERF.mobile;
   sc.onSplit = (on) => { if (worlds[curWorld]) worlds[curWorld].treeShadows(!on); };
@@ -130,7 +139,8 @@ async function main() {
     scene.add(worlds[idx].root);
     curWorld = idx;
     fx3d.clear();
-    ui.hideBoot();
+    if (window.__tbReady) ui.hideBoot();
+    else ui.bootMsg('Starting ' + track.name + '…');
     lastTs = 0;
   }
 
@@ -251,6 +261,12 @@ async function main() {
 
   // ---------------------------------------------------------------- input
   const BLOCK = { ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Space: 1, Backspace: 1 };
+  // The HTML launcher accepts input even before Three.js loads. Build the
+  // starting grid while the rider is choosing, without starting the clock.
+  if (launcher && (launcher.open || launcher.returnValue)) {
+    await ensureWorld(0);
+    if (launcher.open) await new Promise(resolve => launcher.addEventListener('close', resolve, { once: true }));
+  }
   window.addEventListener('keydown', (e) => {
     TB.audio.init();
     if (!e.repeat) {
@@ -271,7 +287,9 @@ async function main() {
   TB.autoDemo = auto;
   const autoStart = TB.debugStart(hash);
   if (!autoStart) {
-    if (/[#&]hairpin(?:&|$)/.test(hash)) TB.startRace(0, true);
+    if (launcher?.returnValue === 'race') TB.startRace(0);
+    else if (launcher?.returnValue === 'trial' || /[#&]hairpin(?:&|$)/.test(hash)) TB.startRace(0, true);
+    else if (launcher?.returnValue === 'select') G.state = 'select';
     else if (/garage/.test(hash)) { G.state = 'garage'; G.gsel = parseInt(param('bike', '0'), 10) || 0; }
     else if (/select/.test(hash)) { G.state = 'select'; G.sel = parseInt(param('sel', '0'), 10) || 0; }
   }
@@ -424,4 +442,11 @@ async function main() {
   }
   requestAnimationFrame(frame);
 }
-main().catch((e) => { showError(e); });
+main().catch((e) => {
+  document.getElementById('launch')?.close();
+  if (PERF.compact) {
+    document.getElementById('bootmsg').textContent = 'Could not start the race. Check your connection and try again.';
+    document.getElementById('retry').hidden = false;
+  }
+  showError(e);
+});

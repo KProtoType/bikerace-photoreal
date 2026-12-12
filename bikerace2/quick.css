@@ -1,0 +1,58 @@
+/* The launcher is available before any of the 3D assets have arrived. */
+#launch, #boot {
+  background: linear-gradient(90deg, #0e0b0ada, #100b099e 35%, transparent 71%),
+    linear-gradient(0deg, #140b0a85, transparent 58%), #271912 url(emerald-ridge.jpg) 75% 50% / cover no-repeat;
+  color: #fff3da;
+}
+#launch {
+  width: 100%; height: 100%; max-width: none; max-height: none;
+  border: none; margin: 0; padding: 0; overflow: hidden;
+}
+#launch[open] { display: grid; align-items: center; }
+#launch form {
+  margin-left: max(7vw, env(safe-area-inset-left));
+  width: min(45vw, 79vh); font-size: min(2.4vw, 4.3vh);
+}
+#launch h1 {
+  line-height: 0.95; font-family: Arial, sans-serif; font-size: 3.3em; font-weight: 1000;
+  letter-spacing: -.048em; text-transform: uppercase; margin: 0; white-space: nowrap;
+  transform: skewX(-10deg); text-shadow: .035em .05em #140c09;
+}
+#launch h1 span { color: #fa7537; }
+#launch h1 em { font-style: normal; margin-left: -.1em; }
+.stripe {
+  width: 96%; height: .28em; margin: .65em 0 1.45em;
+  background: repeating-linear-gradient(-55deg,#e2ad42 0 .4em,#1a120e .41em .8em);
+}
+#launch button, #retry {
+  display: block; border: 1px solid #fff1d761; padding: .67em 1em; width: 74%; margin: .45em 0;
+  text-align: left; letter-spacing: .08em; font: 800 .9em/1.1 Arial, sans-serif;
+  text-transform: uppercase; color: inherit; background: #140f0cee;
+  cursor: pointer; touch-action: manipulation; transform: skewX(-7deg);
+}
+#launch button:first-of-type { background: #f77839; border-color: #ff955e; color: #150f0c; }
+#launch button::after {
+  content: ''; float: right; width: .28em; height: .28em; margin-top: .34em;
+  border: solid currentColor; border-width: .12em .12em 0 0; transform: rotate(45deg);
+}
+#launch button:hover, #launch button:focus-visible, #retry:hover { color: #1d1107; background: #ffbf51; }
+#launch button:focus-visible { outline: 2px solid #fff3da; outline-offset: 2px; }
+#launch p { font: 600 .64em/1.4 var(--mono); margin: 2em 0 0; text-shadow: 0 1px 4px black; }
+#launch .phone, #launch .upright { display: none; }
+#boot { justify-content: flex-start; }
+.bootbox { margin-left: 7vw; width: min(45vw, 76vh); }
+.bootlogo { font: italic 900 min(6vw,10vh)/1.1 Arial, sans-serif; letter-spacing: -.05em; }
+#bootmsg { color: inherit; line-height: 1.5; font-size: clamp(11px,1.2vw,18px); }
+#retry { width: auto; margin: 1.4em auto; }
+@media (pointer: coarse), (hover: none) {
+  #launch .keyboard { display: none; }
+  #launch .phone { display: block; }
+  #launch button { min-height: 42px; }
+}
+@media (orientation: portrait) {
+  #launch, #boot { background-position: 91% center; background-size: cover; }
+  #launch form, .bootbox { width: 86vw; font-size: 4.6vw; }
+  #launch .phone { display: none; }
+  #launch .upright { display: block; font-size: .78em; }
+  .bootlogo { font-size: 11vw; }
+}

@@ -11,7 +11,7 @@ loader.setCrossOrigin('anonymous');
 const FILES = ['rocks', 'rocks_big', 'plants', 'manmade', 'manmade_big'];
 const GEO = {};
 
-await Promise.all(FILES.map((f) => new Promise((ok) => {
+export const propsReady = Promise.all(FILES.map((f) => new Promise((ok) => {
   loader.load(ASSET_BASE + 'assets/models/props/' + f + '.glb', (g) => {
     g.scene.updateMatrixWorld(true);
     g.scene.traverse((o) => {
@@ -31,6 +31,8 @@ await Promise.all(FILES.map((f) => new Promise((ok) => {
     ok();
   }, undefined, (e) => { console.warn('[props] could not load ' + f + '.glb', e); ok(); });
 })));
+// The original entry point (including cached copies) expects these on import.
+if (!PERF.compact) await propsReady;
 
 const fallback = () => { const g = new THREE.BoxGeometry(1, 1, 1); g.translate(0, 0.5, 0); const a = new Float32Array(24 * 3).fill(0.5); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
 const geo = (n) => GEO[n] || (GEO[n] = fallback());

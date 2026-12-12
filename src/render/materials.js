@@ -66,11 +66,14 @@ function loadTex(file, srgb) {
   return texCache.get(key);
 }
 
-const layer = async (name, size = '1k') => ({
-  diff: await loadTex(`${name}_diff_${size}.jpg`, true),
-  nor: await loadTex(`${name}_nor_gl_${size}.jpg`, false),
-  rough: await loadTex(`${name}_rough_${size}.jpg`, false)
-});
+async function layer(name, size = '1k') {
+  const [diff, nor, rough] = await Promise.all([
+    loadTex(`${name}_diff_${size}.jpg`, true),
+    loadTex(`${name}_nor_gl_${size}.jpg`, false),
+    loadTex(`${name}_rough_${size}.jpg`, false)
+  ]);
+  return { diff, nor, rough };
+}
 
 // ------------------------------------------------------------------ shared tileable FBM noise texture
 let noiseTex = null;

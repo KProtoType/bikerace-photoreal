@@ -5,6 +5,12 @@ Standalone photorealistic 3D Bikerace game hosted on GitHub Pages (100% static, 
 ## Live Game
 https://kprototype.github.io/bikerace-photoreal/
 
+### Bikerace 2
+
+[Play the lighter build](https://kprototype.github.io/bikerace-photoreal/bikerace2/) or jump straight into the [wet hairpin trial](https://kprototype.github.io/bikerace-photoreal/bikerace2/#hairpin&w=rain).
+
+This version runs the same simulation and shares your local garage and ghosts with the full game. Pick a mode while it loads. It starts on Balanced with smaller models and textures, a shorter view distance and lighter reflections. The graphics quality setting is saved separately.
+
 ## Riding
 
 Use the arrow keys or WASD for throttle, brake and steering. On a phone, rotate to landscape and use the steering pad. Lean takes a moment to build. Brake before a tight bend and roll the throttle back on as the bike straightens up. Tire scrub warns that the bike is starting to run wide. Post-Rain reduces grip and lengthens braking distances for riders and rivals.
@@ -22,6 +28,15 @@ Finish a solo race or trial to record a translucent, non-colliding personal-best
 ## Running locally
 
 Serve this directory with a static HTTP server and open it in a WebGL 2 browser. Run the simulation checks with `node tests/riding.test.cjs`.
+
+Both versions are ready to serve without a build step. To regenerate the compact assets after changing the originals, use Node 24 from the repository root.
+
+```sh
+npm install --prefix /tmp/bikerace-assets --no-audit --no-fund gltfpack@1.3.0 meshoptimizer@1.3.0 sharp@0.35.6
+NODE_PATH=/tmp/bikerace-assets/node_modules node scripts/pack-quick.cjs
+```
+
+The compact version uses the [meshoptimizer](https://github.com/zeux/meshoptimizer) decoder under its [MIT license](bikerace2/meshopt-LICENSE.md).
 
 ## Graphics Controls
 On smaller screens, tap **Graphics** to open these controls.
