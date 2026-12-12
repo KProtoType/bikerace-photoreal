@@ -1,6 +1,6 @@
 // Web Audio: every sound is synthesised (no sound files). Starts after the first key press or tap.
-// The engine is a V-twin: one oscillator plays a "two uneven bangs per two turns" pulse shape (that is the lope of a big
-// twin), through a filter and a soft clipper; wind, tyre and gravel are filtered noise; rivals get three cheap voices.
+// Per-bike firing pulses, intake and transmission read the simulated motor.
+// Wind, tyres and gravel are filtered noise. The closest three rivals are panned.
 (function () {
   'use strict';
   var TB = window.TB;
@@ -23,17 +23,20 @@
   }
   function loopSrc(c, buf) { var s = c.createBufferSource(); s.buffer = buf; s.loop = true; s.loopStart = 0; s.start(0, rnd() * 1.5); return s; }
 
-  // One crank cycle (two turns) of a 45-degree V-twin: bangs at 0 and 315 degrees, the second a bit weaker.
-  function twinWave(c, second, bright) {
-    var N = 1024, H = 96, x = new Float32Array(N), re = new Float32Array(H), im = new Float32Array(H), i, k, n;
-    function pulse(at, amp) {
-      for (i = 0; i < N * 0.5; i++) {
-        var u = i / N, v = u < 0.012 ? u / 0.012 : Math.exp(-(u - 0.012) / (bright ? 0.02 : 0.04));
-        x[(Math.floor(at * N) + i) % N] += amp * v;
+  // Fourier coefficients of a train of decaying pressure pulses. Putting
+  // the firing angles in one periodic wave keeps both banks phase locked.
+  function exhaustWave(c, motor, bright) {
+    var re = new Float32Array(97), im = new Float32Array(97);
+    for (var k = 1; k < re.length; k++) {
+      var cut = bright ? 22 : 5, q = k / cut;
+      var amp = 1 / ((1 + q * q) * (1 + k * k / 2500));
+      for (var j = 0; j < motor.pulses.length; j++) {
+        var a = k * motor.pulses[j] * Math.PI / 360;
+        var weight = amp * (j % 2 ? 0.83 : 1);
+        re[k] += weight * (Math.cos(a) - q * Math.sin(a));
+        im[k] += weight * (Math.sin(a) + q * Math.cos(a));
       }
     }
-    pulse(0, 1); pulse(second, 0.78);
-    for (k = 1; k < H; k++) { var a = 0, b = 0; for (n = 0; n < N; n++) { a += x[n] * Math.cos(2 * Math.PI * k * n / N); b += x[n] * Math.sin(2 * Math.PI * k * n / N); } re[k] = a / N; im[k] = -b / N; }
     return c.createPeriodicWave(re, im);
   }
   function clipCurve(k) { var n = 1024, cv = new Float32Array(n), i; for (i = 0; i < n; i++) { var x = i / (n / 2) - 1; cv[i] = Math.tanh(x * k) / Math.tanh(k); } return cv; }
@@ -43,7 +46,8 @@
       if (A.ctx) { if (A.ctx.state !== 'running' && A.ctx.resume) A.ctx.resume(); return; } // iOS also uses 'interrupted'
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
-      A._attach(new AC());
+      A._attach(TB.startupAudio || new AC());
+      TB.startupAudio = null;
       if (A.ctx.state !== 'running' && A.ctx.resume) A.ctx.resume(); // must happen inside the tap on iPhones
       document.addEventListener('visibilitychange', function () { try { if (document.hidden) A.ctx.suspend(); else A.ctx.resume(); } catch (e) {} });
     } catch (e) { A.ctx = null; A.ready = false; }
@@ -59,10 +63,12 @@
     var sfx = (A.sfx = c.createGain()); sfx.gain.value = 1; sfx.connect(A.master);
 
     // ---- player engine
-    var wave = twinWave(c, 0.4375, false), waveB = twinWave(c, 0.4375, true);
+    A.waves = TB.motion.motors.map(function (motor) {
+      return { exhaust: exhaustWave(c, motor, false), rasp: exhaustWave(c, motor, true) };
+    });
     var E = (A.E = {});
-    E.o = c.createOscillator(); E.o.setPeriodicWave(wave);
-    E.o2 = c.createOscillator(); E.o2.setPeriodicWave(waveB);
+    E.o = c.createOscillator();
+    E.o2 = c.createOscillator();
     E.sub = c.createOscillator(); E.sub.type = 'sine';
     E.lp = c.createBiquadFilter(); E.lp.type = 'lowpass'; E.lp.Q.value = 2.2; E.lp.frequency.value = 300;
     E.hp = c.createBiquadFilter(); E.hp.type = 'highpass'; E.hp.frequency.value = 28;
@@ -74,6 +80,13 @@
     E.lp.connect(E.shape); E.shape.connect(E.hp); E.hp.connect(E.g); E.g.connect(A.master);
     E.mech = loopSrc(c, nz.w); E.mbp = c.createBiquadFilter(); E.mbp.type = 'bandpass'; E.mbp.Q.value = 0.9; E.mg = c.createGain(); E.mg.gain.value = 0;
     E.mech.connect(E.mbp); E.mbp.connect(E.mg); E.mg.connect(A.master);
+    // A resonant intake and a quiet gear whine beneath the exhaust.
+    E.intake = c.createBiquadFilter(); E.intake.type = 'bandpass'; E.intake.Q.value = 3.2;
+    E.air = c.createGain(); E.air.gain.value = 0;
+    E.mech.connect(E.intake); E.intake.connect(E.air); E.air.connect(A.master);
+    E.whine = c.createOscillator(); E.whine.type = 'sine';
+    E.drive = c.createGain(); E.drive.gain.value = 0;
+    E.whine.connect(E.drive); E.drive.connect(A.master); E.whine.start();
     E.o.start(); E.o2.start(); E.sub.start();
 
     // ---- wind, tyre/road rumble, gravel/scrape
@@ -91,7 +104,7 @@
     A.riv = [];
     for (var i = 0; i < 3; i++) {
       var v = { o: c.createOscillator(), lp: c.createBiquadFilter(), g: c.createGain(), pan: c.createStereoPanner ? c.createStereoPanner() : null, who: null };
-      v.o.setPeriodicWave(wave); v.o.frequency.value = 20; v.lp.type = 'lowpass'; v.lp.frequency.value = 500; v.lp.Q.value = 1.2; v.g.gain.value = 0;
+      v.o.setPeriodicWave(A.waves[i].exhaust); v.o.frequency.value = 20; v.lp.type = 'lowpass'; v.lp.frequency.value = 500; v.lp.Q.value = 1.2; v.g.gain.value = 0;
       v.o.connect(v.lp); v.lp.connect(v.g);
       if (v.pan) { v.g.connect(v.pan); v.pan.connect(A.master); } else v.g.connect(A.master);
       v.o.start(); A.riv.push(v);
@@ -100,7 +113,8 @@
     // ---- music bus
     A.musicGain = c.createGain(); A.musicGain.gain.value = 0.32; A.musicGain.connect(A.master);
     A.nextNote = c.currentTime + 0.1; A.step = 0;
-    A.rpm = 1100; A.gear = 0; A.shiftT = 0; A.blip = 0; A.lastUpd = -1; A.prevThr = 0; A.seen = new WeakMap(); A.lastWhoosh = 0; A.t0 = c.currentTime;
+    A.lastUpd = -1; A.prevThr = 0; A.seen = new WeakMap(); A.lastWhoosh = 0;
+    A.voice = null; A.quiet = true; A.popAt = 0;
     A.ready = true;
   };
 
@@ -109,7 +123,6 @@
     try { if (A.master) A.master.gain.setTargetAtTime(A.muted ? 0 : A.vol, A.ctx.currentTime, 0.02); } catch (e) {}
   };
 
-  var GEAR_TOP = [0.16, 0.34, 0.54, 0.76, 1.1];
   function set(p, v, t, k) { p.setTargetAtTime(v, t, k); }
 
   // Called every simulation step: speed fraction 0..1, throttle 0/1, engine running?
@@ -117,36 +130,45 @@
     if (!A.ready) return;
     try {
       var c = A.ctx, t = c.currentTime;
-      if (t - A.lastUpd < 0.028) return;
-      var dt = A.lastUpd < 0 ? 0.03 : Math.min(0.1, t - A.lastUpd); A.lastUpd = t;
-      var G = TB.G, p = rider || TB.player, st = G.state, active = st === 'countdown' || st === 'race' || st === 'finishing';
-      var down = p && p.crashT >= 0, run = active && !down; // (the game says "off" while finishing; the bike still coasts, so ignore `on` there)
-      if (!active) { A._silence(t); return; }
+      var p = rider || TB.player, st = TB.G.state;
+      var active = st === 'countdown' || st === 'race' || st === 'finishing';
+      if (!active || !p || !p.drive) {
+        if (!A.quiet) A._silence(t);
+        return;
+      }
+      if (t - A.lastUpd < 0.022 && !A.quiet && A.voice === p) return;
+      A.lastUpd = t; A.quiet = false;
+      var down = p.crashT >= 0, run = !down, d = p.drive, motor = d.motor, E = A.E;
       pct = clamp(pct, 0, 1.05);
-      // ---- gearbox: pick a gear from speed, with a little hysteresis; shifting makes a brief power cut and an rpm dip
-      var g = A.gear;
-      if (pct > GEAR_TOP[g] && g < 4) { g++; A.shiftT = 0.16; A.rpmKick = -1400; }
-      else if (g > 0 && pct < GEAR_TOP[g - 1] - 0.05) { g--; A.shiftT = 0.12; A.rpmKick = 700; }
-      A.gear = g;
-      var lo = g ? GEAR_TOP[g - 1] : 0, fr = clamp((pct - lo) / (GEAR_TOP[g] - lo), 0, 1.1);
-      var target = (g ? 3000 : 1250) + fr * (g ? 3500 : 3300);
-      if (!run) target = 1100 + pct * 600;
-      if (st === 'countdown' || (pct < 0.02 && thr > 0)) target = 1250 + (thr ? 3800 : 0); // idle, or revving on the line
-      if (A.blip > 0) { target += A.blip * 5500; A.blip -= dt; }
-      if (A.shiftT > 0) { A.shiftT -= dt; target += (A.rpmKick || 0) * Math.min(1, A.shiftT / 0.1); }
-      var kk = target > A.rpm ? 0.2 : 0.07; A.rpm += (target - A.rpm) * (1 - Math.pow(kk, dt * 10)) ;
-      var rpm = clamp(A.rpm, 900, 7200), rf = (rpm - 900) / 6300;
-      var cyc = rpm / 120 * (1 + (rnd() - 0.5) * 0.004); // crank-cycle frequency: one cycle = two turns = two bangs
-      set(A.E.o.frequency, cyc, t, 0.03); set(A.E.o2.frequency, cyc, t, 0.03); set(A.E.sub.frequency, cyc * 2, t, 0.03);
-      var load = run ? (thr ? 1 : 0.35) : 0.25, cut = A.shiftT > 0 ? 0.35 : 1;
-      set(A.E.lp.frequency, 260 + rf * 1500 + load * 700 * (0.4 + rf), t, 0.05);
-      set(A.E.gb.gain, 0.12 + 0.55 * load * rf, t, 0.06);
-      set(A.E.g.gain, (run || st === 'finishing') ? (0.27 + 0.2 * load + 0.08 * rf) * cut : 0, t, 0.04);
-      set(A.E.mbp.frequency, 700 + rf * 2600, t, 0.08);
-      set(A.E.mg.gain, run ? 0.012 + 0.03 * rf * load : 0, t, 0.08);
-      // crackle when the throttle is let go at high revs
-      if (run && A.prevThr > 0 && !thr && rpm > 4200 && rnd() < 0.8) { A.pop(); }
-      if (run && !thr && rpm > 3600 && rnd() < 0.05) A.pop();
+      if (A.voice !== p || A.lastDrive !== d) {
+        A.voice = p; A.lastDrive = d; A.prevThr = 0; A.shifts = d.shifts;
+        var waves = A.waves[TB.motion.motors.indexOf(motor)];
+        E.o.setPeriodicWave(waves.exhaust); E.o2.setPeriodicWave(waves.rasp);
+      }
+      if (run && A.shifts !== d.shifts) {
+        A.shifts = d.shifts;
+        tone(165, 62, 0.085, 0.22, 'triangle');
+        noiseBurst(0.05, 2100, 420, 0.19, 'bandpass', 1.3);
+      }
+      var rpm = d.rpm, rf = rpm / motor.limit, load = d.load;
+      var cut = d.direction > 0 && d.shift > 0 ? 0.32 : 1;
+      var idle = clamp(1 - (rpm - motor.idle) / 900, 0, 1);
+      var cyc = rpm / 120 * (1 + idle * (0.019 * Math.sin(t * 21) + 0.011 * Math.sin(t * 35)));
+      var firing = cyc * motor.pulses.length;
+      set(E.o.frequency, cyc, t, 0.018); set(E.o2.frequency, cyc, t, 0.018);
+      set(E.sub.frequency, firing, t, 0.025);
+      set(E.gs.gain, 0.29 - 0.15 * rf, t, 0.04);
+      set(E.lp.frequency, 265 + rf * 1250 + load * (650 + 1450 * rf), t, 0.034);
+      set(E.gb.gain, 0.09 + 0.52 * load + 0.22 * rf, t, 0.045);
+      set(E.g.gain, run ? (0.245 + 0.19 * load + 0.07 * rf) * cut : 0, t, 0.018);
+      set(E.mbp.frequency, 640 + rf * 2600, t, 0.06);
+      set(E.mg.gain, run ? 0.016 + 0.037 * rf : 0, t, 0.05);
+      set(E.intake.frequency, 180 + 460 * rf + 95 * load, t, 0.045);
+      set(E.air.gain, run ? (0.04 + 0.35 * load * rf) * cut : 0, t, 0.028);
+      set(E.whine.frequency, 200 + cyc * 14, t, 0.025);
+      set(E.drive.gain, run ? rf * pct * (0.012 + 0.012 * load) * cut : 0, t, 0.03);
+      // One soft exhaust burble on overrun, never a constant random pop.
+      if (run && A.prevThr && !thr && rf > 0.52 && t > A.popAt) { A.pop(); A.popAt = t + 0.42; }
       A.prevThr = thr;
       // ---- wind, tyres, gravel
       var rough = p ? clamp((Math.abs(p.x) - 0.9) * 8, 0, 1) : 0, gust = 0.85 + 0.15 * Math.sin(t * 1.9) * Math.sin(t * 0.7 + 1);
@@ -159,19 +181,20 @@
       set(A.Gv.bp.frequency, down ? 2200 : 1100 + pct * 700 + scrub * 850, t, 0.1);
       set(A.Gv.g.gain, Math.max(rough * clamp(pct * 1.5, 0, 1) * 0.55, scrape * 0.9, scrub * 0.38), t, 0.06);
       // ---- rivals, traffic passing
-      A._others(t, dt, p, pct);
+      A._others(t, p);
     } catch (e) {}
   };
   A._silence = function (t) {
     var i; set(A.E.g.gain, 0, t, 0.05); set(A.E.mg.gain, 0, t, 0.05); set(A.W.g.gain, 0, t, 0.08); set(A.Rd.g.gain, 0, t, 0.08); set(A.Gv.g.gain, 0, t, 0.08);
     for (i = 0; i < 3; i++) set(A.riv[i].g.gain, 0, t, 0.08);
-    A.rpm = 1100; A.gear = 0;
+    set(A.E.air.gain, 0, t, 0.035); set(A.E.drive.gain, 0, t, 0.04);
+    A.quiet = true; A.voice = null;
   };
 
   // rival engines (three nearest, panned and quieter) and the whoosh when something is passed
-  A._others = function (t, dt, p, pct) {
+  A._others = function (t, p) {
     if (!p) return;
-    var C = TB.C, list = TB.rivals ? TB.rivals.list : [], i, j, best = [], r;
+    var C = TB.C, list = TB.rivals ? TB.rivals.list : [], i, best = [], r;
     for (i = 0; i < list.length; i++) {
       r = list[i]; var dz = r.z - p.z;
       var d = Math.abs(dz);
@@ -185,9 +208,15 @@
       var v = A.riv[i], b = best[i];
       if (!b) { set(v.g.gain, 0, t, 0.1); continue; }
       r = b.r; var rp = clamp(r.speed / (r.maxSp || p.maxSp || 1), 0, 1.05);
-      j = list.indexOf(r) % 5; var rr = 1500 + rp * 4800 + j * 130;
-      var closing = clamp((p.speed - r.speed) * (b.dz < 0 ? -1 : 1) / 9000, -1, 1);
-      set(v.o.frequency, rr / 120 * (1 + 0.05 * closing) * (1 + j * 0.011), t, 0.1);
+      var drive = r.drive;
+      if (drive && v.motor !== drive.motor) {
+        v.motor = drive.motor;
+        v.o.setPeriodicWave(A.waves[TB.motion.motors.indexOf(v.motor)].exhaust);
+      }
+      var rr = drive ? drive.rpm : 1500 + rp * 4800;
+      var lateral = (r.x - p.x) * TB.road.roadHalf;
+      var closing = (p.speed - r.speed) * C.S * b.dz / Math.hypot(b.dz, lateral / C.S, 1);
+      set(v.o.frequency, rr / 120 * 343 / (343 - closing), t, 0.05);
       var near = clamp(1 - b.d / 24000, 0, 1), behind = b.dz < 0 ? 0.55 : 1;
       set(v.lp.frequency, 200 + rp * 600 + near * 500 * behind, t, 0.1);
       set(v.g.gain, near * near * 0.2 * behind, t, 0.1);
@@ -202,6 +231,38 @@
   };
 
   // ------------------------------------------------------------ one-shot sounds
+  // Garage throttle blip. Schedule on the audio clock so it stays smooth
+  // during a model change, and never run the race simulation in a menu.
+  A.rev = function (index) {
+    if (!A.ready || A.muted) return;
+    var c = A.ctx, t = c.currentTime, motor = TB.motion.motors[index];
+    if (A.previewGain) {
+      A.previewGain.cancelScheduledValues(t);
+      A.previewGain.setTargetAtTime(0, t, 0.02);
+    }
+    var filter = c.createBiquadFilter(), gain = c.createGain(), shape = c.createWaveShaper();
+    filter.type = 'lowpass'; filter.Q.value = 1.4;
+    filter.frequency.setValueAtTime(420, t);
+    filter.frequency.exponentialRampToValueAtTime(2500, t + 0.42);
+    filter.frequency.exponentialRampToValueAtTime(380, t + 1.15);
+    shape.curve = A.E.shape.curve;
+    filter.connect(shape); shape.connect(gain); gain.connect(A.sfx);
+    A.previewGain = gain.gain;
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(0.33, t + 0.06);
+    gain.gain.linearRampToValueAtTime(0.48, t + 0.42);
+    gain.gain.exponentialRampToValueAtTime(0.16, t + 0.94);
+    gain.gain.linearRampToValueAtTime(0, t + 1.32);
+    [A.waves[index].exhaust, A.waves[index].rasp].forEach(function (wave) {
+      var osc = c.createOscillator();
+      osc.setPeriodicWave(wave); osc.connect(filter);
+      osc.frequency.setValueAtTime(motor.idle / 120, t);
+      osc.frequency.linearRampToValueAtTime(motor.limit * 0.78 / 120, t + 0.42);
+      osc.frequency.exponentialRampToValueAtTime(motor.idle / 120, t + 1.15);
+      osc.start(t); osc.stop(t + 1.33);
+    });
+  };
+
   function out() { return A.sfx; }
   function noiseBurst(dur, f0, f1, vol, type, q, delay, pan) {
     var c = A.ctx, t = c.currentTime + (delay || 0);
@@ -240,10 +301,17 @@
     } catch (e) {}
   };
   // wreck: impact boom, crunching and tearing, a few metal clinks, then the slide (the sliding loop runs in engine())
-  A.crash = function () {
+  A.landing = function (speed) {
+    if (!A.ready) return;
+    var gain = clamp(speed / 8, 0.2, 1);
+    tone(102, 34, 0.16, gain * 0.75, 'sine');
+    noiseBurst(0.14, 970, 190, 0.45 * gain, 'lowpass', 0.9);
+  };
+  A.crash = function (r) {
     if (!A.ready) return;
     try {
-      var p = TB.player, mine = p && p.crashT >= 0 && p.crashT < 0.2, v = mine ? 1 : 0.3, i;
+      var v = (r.isPlayer ? 1 : 0.25) * (0.3 + 0.7 * r.fall.hit), i;
+      if (!r.fall.hard) v *= 0.67;
       tone(95, 26, 0.75, 1.0 * v, 'sine'); tone(210, 50, 0.3, 0.5 * v, 'triangle');
       noiseBurst(0.35, 2600, 200, 0.7 * v, 'lowpass', 0.7);
       for (i = 0; i < 7; i++) noiseBurst(0.05 + rnd() * 0.1, 500 + rnd() * 3000, 300, (0.25 + rnd() * 0.3) * v, 'bandpass', 3 + rnd() * 4, 0.02 + i * 0.06 + rnd() * 0.05, rnd() - 0.5);
@@ -261,7 +329,6 @@
   A.go = function () {
     if (!A.ready) return;
     try {
-      A.blip = 0.45;
       tone(220, 0, 0.5, 0.3, 'sawtooth', 0, 1400); tone(277, 0, 0.5, 0.26, 'sawtooth', 0, 1400); tone(110, 0, 0.5, 0.3, 'square', 0, 500);
       noiseBurst(0.2, 3000, 600, 0.12, 'highpass');
     } catch (e) {}

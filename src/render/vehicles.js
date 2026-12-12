@@ -20,8 +20,39 @@ export async function loadVehicleAssets(onProgress) {
     loader.load(ASSET_BASE + 'assets/models/' + nm + '.glb', (g) => { n++; onProgress && onProgress(n / names.length); ok(g); }, undefined, fail)
   )));
   assets.bike = res[0].scene;
+  prepareSuspension(assets.bike);
   assets.rider = res[1].scene;
   kinds.forEach((k, i) => (assets.traffic[k] = res[i + 2].scene));
+}
+
+// The source GLB has separate wheels but the fork sliders, front fender
+// and swingarm are part of the frame. Build shared displacement weights
+// once in model space so those pieces stay attached to each axle.
+function prepareSuspension(bike) {
+  bike.getObjectByName('body').traverse(node => {
+    if (!node.isMesh) return;
+    const g = node.geometry, pos = g.attributes.position;
+    const front = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
+    const rear = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
+    const smooth = THREE.MathUtils.smoothstep;
+    let moving = false;
+    for (let i = 0; i < pos.count; i++) {
+      const z = pos.getZ(i), y = pos.getY(i);
+      const slider = smooth(z, 0.44, 0.65) * (1 - smooth(y, 0.43, 0.84));
+      const fender = node.material.name === 'Paint' && z > 0.52 && y < 0.84;
+      const arm = smooth(-z, 0.23, 0.73) * (1 - smooth(y, 0.41, 0.69));
+      const fork = fender ? 1 : slider;
+      if (!fork && !arm) continue;
+      moving = true;
+      front.setXYZ(i, 0, fork, -0.36 * fork);
+      rear.setXYZ(i, 0, arm, -0.17 * arm);
+    }
+    if (moving) {
+      g.morphTargetsRelative = true;
+      g.morphAttributes.position = [front, rear];
+      node.updateMorphTargets();
+    }
+  });
 }
 
 // Shared soft directional contact shadow texture
@@ -140,7 +171,11 @@ function cloneTraffic(src, hex) {
 const _d = new THREE.Vector3(), _p = new THREE.Vector3();
 function ik2(root, tgt, l1, l2, pole, out) {
   _d.subVectors(tgt, root); let dist = _d.length(); _d.multiplyScalar(1 / Math.max(dist, 1e-5));
-  dist = Math.min(Math.max(dist, 0.08), l1 + l2 - 0.002);
+  if (dist > l1 + l2 - 0.002) {
+    dist = l1 + l2 - 0.002;
+    tgt.copy(root).addScaledVector(_d, dist);
+  }
+  dist = Math.max(dist, 0.08);
   const a = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
   _p.copy(pole).addScaledVector(_d, -pole.dot(_d)); if (_p.lengthSq() < 1e-6) _p.set(0, 0, 1); _p.normalize();
   out.copy(root).addScaledVector(_d, a).addScaledVector(_p, h);
@@ -194,8 +229,7 @@ function buildRider(suit, helmet) {
   return { root, torso, neck, legs, arms, pelvis, mats };
 }
 
-const RAISE = 0.07;
-const P = new THREE.Vector3(0, 0.8 + RAISE, -0.3);
+const limit = THREE.MathUtils.clamp, mix = THREE.MathUtils.lerp;
 const HAND = [new THREE.Vector3(-0.375, 1.15, 0.345), new THREE.Vector3(0.375, 1.15, 0.345)];
 const PEG = [new THREE.Vector3(-0.3, 0.41, -0.17), new THREE.Vector3(0.3, 0.41, -0.17)];
 const LA1 = 0.30, LA2 = 0.285, LL1 = 0.43, LL2 = 0.42;
@@ -203,40 +237,65 @@ const PV = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Vector3
 const _f = new THREE.Vector3(), _w = new THREE.Vector3(), _dir = new THREE.Vector3(), _yb = new THREE.Vector3();
 
 function poseRider(R, o) {
-  const T = R.torso, tilt = 0.95 - 0.12 * Math.min(1, Math.abs(o.speedK || 0));
-  R.pelvis.position.set(0, 0.82 + RAISE, -0.32);
-  T.position.copy(P); T.position.y += 0.05;
-  let twist = 0, roll = -o.lean * 0.25, kickSide = 0, kickE = 0, punchSide = 0, punchE = 0;
+  const p = o.pose;
+  const tuck = p ? p.tuck : 0.7 * o.speedK, brace = p ? p.brace : 0;
+  const hang = p ? p.hang : o.lean, gaze = p ? p.gaze : hang;
+  const rise = p ? p.rise : 0, breath = p ? Math.sin(p.breath) * (1 - tuck) : 0;
+  const fall = o.fall || 0;
+  const T = R.torso;
+  const shift = -hang * 0.105 * (1 - fall);
+  const lift = 0.095 * rise + 0.004 * breath;
+  const slide = 0.045 * brace - 0.026 * tuck;
+  const tilt = mix(0.57 + 0.45 * tuck - 0.14 * brace + 0.08 * rise + 0.009 * breath, 0.44, fall);
+  let twist = -gaze * 0.18, roll = hang * 0.2, kickSide = 0, kickE = 0, punchSide = 0, punchE = 0;
   if (o.atk) {
-    const p = o.atk.p, e = p < 0.4 ? Math.sin((p / 0.4) * Math.PI / 2) : Math.max(0, 1 - (p - 0.4) / 0.6);
+    const t = o.atk.p, e = Math.sin(Math.PI * 0.5 * (t < 0.4 ? t / 0.4 : (1 - t) / 0.6));
     if (o.atk.type === 'kick') { kickSide = o.atk.side; kickE = e; }
     else { punchSide = o.atk.side; punchE = e; }
-    twist = -o.atk.side * 0.45 * punchE * -1;
+    twist -= punchSide * 0.55 * punchE;
+    roll += 0.19 * (punchSide * punchE - kickSide * kickE);
   }
-  T.rotation.set(tilt, twist, roll, 'YXZ');
-  R.neck.rotation.set(-tilt + 0.2, -twist * 0.6, -roll * 0.5);
+  // Local +X points to the rider's left. Shift the pelvis first, then aim
+  // the helmet into the bend while keeping the eyes closer to level.
+  R.pelvis.position.set(shift, 0.89 + lift, -0.32 + slide);
+  R.pelvis.rotation.set(0.07 * tuck, -0.11 * hang, 0.09 * hang);
+  T.position.set(shift, 0.92 + lift, -0.30 + slide);
+  T.rotation.set(tilt, twist, roll, 'ZXY');
+  R.neck.rotation.set(-tilt + 0.12 + 0.25 * fall, -gaze * 0.36 - twist * 0.35,
+    -0.46 * o.lean - roll * 0.55, 'XYZ');
   T.updateMatrix();
+
   for (let i = 0; i < 2; i++) {
     const sd = i === 0 ? 1 : -1;
-    _s.set(i === 0 ? -0.2 : 0.2, 0.47, 0).applyMatrix4(T.matrix);
+    _s.set(-sd * 0.2, 0.47, 0).applyMatrix4(T.matrix);
     _t.set(HAND[i].x, HAND[i].y, HAND[i].z - 0.07);
-    if (punchSide === sd && punchE > 0) _t.set(-sd * (0.42 + 0.62 * punchE), 1.12 + 0.05 * punchE, 0.62 - 0.3 * punchE);
-    _pole.set(i === 0 ? -0.9 : 0.9, -0.6, -0.3);
+    if (punchSide === sd) _t.lerp(_w.set(-sd * 1.01, 1.26, 0.28), punchE);
+    if (fall) _t.lerp(_w.set(-sd * 0.15, 1.4, 0.14), fall);
+    _pole.set(-sd * (0.9 + 0.22 * brace), -0.6 - 0.32 * tuck, -0.3);
+    if (fall) _pole.lerp(_w.set(-sd * 0.11, -1, 0.2), fall);
     ik2(_s, _t, LA1, LA2, _pole, _e);
     _dir.subVectors(_t, _s).normalize(); _f.copy(_pole).addScaledVector(_dir, -_pole.dot(_dir)).normalize().negate();
     const A = R.arms[i]; placePart(A.up, _s, _e, _f); placePart(A.fo, _e, _t, _f);
     _w.subVectors(_t, _e).normalize(); _yb.copy(_t).addScaledVector(_w, 0.1); placePart(A.hand, _t, _yb, _f);
 
-    _h.set(i === 0 ? -0.11 : 0.11, 0.8 + RAISE, -0.34);
+    _h.set(shift - sd * 0.11, 0.87 + lift, -0.34 + slide);
     _t.set(PEG[i].x, PEG[i].y + 0.1, PEG[i].z - 0.09);
-    if (kickSide === sd && kickE > 0) _t.set(-sd * (0.3 + 0.78 * kickE), 0.46 + 0.5 * kickE, -0.29 + 0.35 * kickE);
-    _pole.set(i === 0 ? -0.35 : 0.35, 0.25, 1);
+    // Left boot supports the bike on the grid, then returns to the peg.
+    const planted = i === 1 ? (1 - THREE.MathUtils.smoothstep(o.speedK, 0.005, 0.11)) * (1 - fall) : 0;
+    if (planted) _t.lerp(_w.set(0.45, 0.117, -0.25), planted);
+    if (kickSide === sd) _t.lerp(_w.set(-sd * 0.92, 0.94, 0.04), kickE);
+    if (fall) _t.lerp(_w.set(-sd * 0.14, 0.33 + 0.08 * sd, -0.46), fall);
+    const inside = Math.max(0, sd * hang);
+    _pole.set(-sd * (0.35 + 0.99 * inside), 0.25, 1);
+    if (fall) _pole.lerp(_w.set(-sd * 0.09, 0.25, 1), fall);
     ik2(_h, _t, LL1, LL2, _pole, _k);
     _dir.subVectors(_t, _h).normalize(); _f.copy(_pole).addScaledVector(_dir, -_pole.dot(_dir)).normalize();
     const L = R.legs[i]; placePart(L.th, _h, _k, _f); placePart(L.sh, _k, _t, _f);
     L.boot.position.copy(_t);
-    if (kickE > 0 && kickSide === sd) { _yb.set(0, 1, 0).lerp(_w.subVectors(_k, _t).normalize(), kickE).normalize(); _bz.set(0, 0, 1); placePart(L.boot, _t, _yb.add(_t), _bz); }
-    else L.boot.quaternion.identity();
+    if (kickE > 0 && kickSide === sd) {
+      _yb.set(0, 1, 0).lerp(_w.subVectors(_k, _t).normalize(), kickE).normalize();
+      _bz.set(0, 0, 1); placePart(L.boot, _t, _yb.add(_t), _bz);
+    } else L.boot.rotation.set(0, -sd * inside * 0.23, 0);
   }
 }
 
@@ -293,16 +352,22 @@ export class RacerRig {
     this.allBikeMats = b.allMats;
     this.tailMats = b.tailMats;
     this.headMats = b.headMats;
-    this.lean.add(this.bike);
+    this.chassis = new THREE.Group();
+    this.lean.add(this.chassis);
+    this.chassis.add(this.bike);
+    this.flex = [];
+    this.bike.traverse(o => { if (o.morphTargetInfluences) this.flex.push(o); });
 
     this.wheelF = this.bike.getObjectByName('wheel-front');
     this.wheelB = this.bike.getObjectByName('wheel-back');
-    this.fork = this.bike.getObjectByName('fork');
+    this.lean.add(this.wheelF, this.wheelB);
 
     this.rider = buildRider(look.suit, look.helmet);
-    this.lean.add(this.rider.root);
+    this.chassis.add(this.rider.root);
     this.rider.mats.forEach((m) => this.mats.push(m));
-    this.crashed = false; this.t = 0; this.spin = 0; this.pitchDyn = 0; this.prevSpeed = 0;
+    this.crashed = false; this.yaw = 0;
+    this.floor = new THREE.Group();
+    this.floor.visible = false;
 
     // Multi-layer soft contact shadow (tight dark core + wide soft penumbra)
     const bt = getBlobTex();
@@ -313,6 +378,9 @@ export class RacerRig {
     this.blob.rotation.x = -Math.PI / 2;
     this.blob.position.y = 0.03;
     this.group.add(this.blob);
+    this.riderShadow = this.blob.clone();
+    this.riderShadow.scale.set(0.85, 0.62, 1);
+    this.floor.add(this.riderShadow);
 
     // Player dynamic headlight SpotLight (casts real warm beam on road & traffic, extra vivid in Golden Hour & Post-Rain!)
     this.headlight = null;
@@ -320,12 +388,14 @@ export class RacerRig {
       this.headlight = new THREE.SpotLight('#fff0d2', 0, 48, 0.56, 0.65, 1.35);
       this.headlight.position.set(0, 1.05, 0.85);
       this.headlight.target.position.set(0, 0.0, 22);
-      this.lean.add(this.headlight, this.headlight.target);
+      this.chassis.add(this.headlight, this.headlight.target);
     }
 
-    this.wheelRot = 0;
-    this.rv = new THREE.Vector3(); this.ro = new THREE.Vector3(); this.rAng = new THREE.Vector3(); this.rAv = new THREE.Vector3();
+    this.riderFrame = {};
+    this.inverse = new THREE.Quaternion();
+    this.floorAngles = new THREE.Euler();
     this.small = sortParts(this.group, this.blob);
+    this.group.add(this.floor);
   }
 
   applyLookMode(photoreal) {
@@ -349,16 +419,16 @@ export class RacerRig {
     g.position.set(fr.x, fr.y, fr.z);
     g.rotation.set(0, 0, 0); g.rotation.order = 'YXZ';
     g.rotation.y = Math.PI - th; g.rotation.x = -fr.pitch;
-    const spd = r.speed * 0.004;
-    this.wheelRot += spd / 0.3 * dt;
-    if (this.wheelF) { this.wheelF.rotation.x = this.wheelRot; this.wheelB.rotation.x = this.wheelRot; }
+    const suspension = r.suspension;
+    const distance = r.z * window.TB.C.S;
+    const steer = r.crashT >= 0 ? 0 : ((r.steer || 0) - r.lean) * 0.09;
+    this.wheelF.rotation.set(distance / 0.325, steer, 0, 'YXZ');
+    this.wheelB.rotation.x = distance / 0.338;
     this.setFlash(r.flash > 0 ? r.flash / 0.3 : 0);
     g.visible = !(r.shield > 0 && r.crashT < 0 && Math.floor(r.shield * 10) % 2 === 0);
 
     // Dynamic brake light flare & player headlight intensity
-    const accel = dt > 0.001 ? (r.speed - this.prevSpeed) / dt : 0;
-    this.prevSpeed = r.speed;
-    const braking = r.brake || accel < -1400;
+    const braking = r.crashT < 0 && (r.brake || (suspension && suspension.accel < -5));
     const tailGlow = PERF.photoreal ? (braking ? 9.5 : (PERF.weather === 'rain' ? 3.8 : PERF.weather === 'golden' ? 3.2 : 2.3)) : 2.0;
     for (const m of this.tailMats) m.emissiveIntensity = tailGlow;
     if (this.headlight) {
@@ -368,58 +438,88 @@ export class RacerRig {
     }
 
     if (r.crashT >= 0) {
-      if (!this.crashed) this.beginCrash(r, fr);
-      this.stepCrash(r, fr, dt);
+      if (!this.crashed) this.beginCrash();
+      this.stepCrash(r, fr);
       return;
     }
     if (this.crashed) this.endCrash();
 
     const wob = Math.sin(r.wobPh) * r.wob * 0.12;
-    const half = window.TB.road.roadHalf, dx = this.lastX === undefined ? 0 : r.x - this.lastX; this.lastX = r.x;
-    const yawT = dt > 0 && Math.abs(dx) < 0.2 ? Math.max(-0.3, Math.min(0.3, Math.atan2(dx * half / dt, Math.max(4, spd)))) : 0;
-    this.yaw = (this.yaw || 0) + (yawT - (this.yaw || 0)) * Math.min(1, dt * 9);
-
-    // Subtle suspension pitch: fork dives slightly when braking, rear squats on hard throttle
-    const targetPitch = PERF.photoreal ? Math.max(-0.045, Math.min(0.055, (braking ? 0.042 : 0) - (r.throttle && accel > 800 ? 0.032 : 0))) : 0;
-    this.pitchDyn += (targetPitch - this.pitchDyn) * Math.min(1, dt * 10);
-
-    this.lean.rotation.set(this.pitchDyn, -this.yaw, r.lean * 0.55 + fr.bank + wob);
+    const lean = limit(r.lean, -1, 1);
+    const yawT = suspension ? limit(Math.atan2(suspension.lateral, Math.max(4, r.speed * window.TB.C.S)), -0.29, 0.29) : 0;
+    this.yaw = mix(this.yaw, yawT, 1 - Math.exp(-dt * 10));
+    this.lean.rotation.set(0, -this.yaw, lean * 0.55 + fr.bank + wob, 'YXZ');
     this.lean.position.set(0, 0, 0);
-    this.blob.visible = true;
-    poseRider(this.rider, { lean: r.lean, speedK: r.speed / Math.max(1, r.maxSp), atk: r.atkT > 0 ? { type: r.atkType, side: r.atkSide, p: 1 - r.atkT / r.atkDur } : null });
-    this.rider.root.visible = true;
+    this.blob.rotation.set(-Math.PI / 2, 0, this.yaw);
+    if (suspension) {
+      if (suspension.roadPitch !== null) g.rotation.x = -suspension.roadPitch;
+      this.suspend(suspension);
+    }
+    poseRider(this.rider, { pose: r.pose, lean, speedK: r.speed / Math.max(1, r.maxSp),
+      atk: r.atkT > 0 ? { type: r.atkType, side: r.atkSide, p: 1 - r.atkT / r.atkDur } : null });
   }
 
-  beginCrash(r) {
-    this.crashed = true; this.t = 0;
-    const s = r.crashDir || 1, v = Math.max(5, r.speed * 0.004);
-    this.ro.set(0, 0.55, -0.3); this.rv.set(-s * 3.2, 5.2 + v * 0.06, v * 0.55); this.rAng.set(0, 0, 0); this.rAv.set(-s * 7, 3 * s, 9 * s);
-    this.rider.root.parent.remove(this.rider.root);
-    this.group.add(this.rider.root);
-    this.rider.root.position.set(0, 0, 0); this.crashSide = s; this.bikeRoll = 0;
-    poseRider(this.rider, { lean: 0, speedK: 0, atk: null });
+  suspend(s) {
+    const front = s ? s.front.travel : 0, rear = s ? s.rear.travel : 0;
+    this.chassis.rotation.x = s ? s.pitch : 0;
+    this.chassis.position.y = s ? s.heave : 0;
+    this.wheelF.position.z = 0.82 - 0.36 * front + 0.325 * this.chassis.rotation.x;
+    this.wheelB.position.z = -0.76 - 0.17 * rear + 0.338 * this.chassis.rotation.x;
+    for (const mesh of this.flex) {
+      mesh.morphTargetInfluences[0] = front;
+      mesh.morphTargetInfluences[1] = rear;
+    }
   }
 
-  stepCrash(r, fr, dt) {
-    this.t += dt; const s = this.crashSide, t = this.t;
-    const roll = Math.min(1, t * 3.2); this.bikeRoll += (roll * 1.35 - this.bikeRoll) * Math.min(1, dt * 10);
-    this.lean.rotation.set(0, Math.sin(t * 2.2) * 0.35 * s * Math.min(1, t), s * -this.bikeRoll);
-    this.lean.position.set(-s * 0.1 * this.bikeRoll, 0.12 * Math.max(0, Math.sin(Math.min(t, 0.9) * 3.4)), 0);
-    const rv = this.rv, ro = this.ro, ra = this.rAng;
-    rv.y -= 17 * dt; ro.addScaledVector(rv, dt);
-    if (ro.y <= 0) { ro.y = 0; if (rv.y < -3) { rv.y *= -0.28; rv.x *= 0.6; rv.z *= 0.7; this.rAv.multiplyScalar(0.7); } else rv.y = 0; rv.x *= Math.exp(-3 * dt); rv.z *= Math.exp(-2.2 * dt); this.rAv.multiplyScalar(Math.exp(-3 * dt)); }
-    ra.addScaledVector(this.rAv, dt);
-    const R = this.rider.root;
-    R.rotation.set(ra.x, ra.y, ra.z);
-    PV.set(0, 0.85, -0.3).applyEuler(R.rotation);
-    R.position.set(ro.x - PV.x, ro.y + 0.3 - PV.y, ro.z - PV.z);
-    this.blob.visible = true;
+  beginCrash() {
+    this.crashed = true;
+    this.floor.visible = true;
+    this.floor.add(this.rider.root);
+    this.suspend(null);
+  }
+
+  stepCrash(r, fr) {
+    const f = r.fall, b = f.rider, t = f.time;
+    const bounce = f.hard ? 0.15 * f.hit * Math.abs(Math.sin(t * 15)) * Math.exp(-3 * t) : 0;
+    this.lean.rotation.set(0, f.yaw, f.roll + fr.bank, 'YXZ');
+    // A tilted bike rests on a bar and a footpeg rather than its axle.
+    this.lean.position.set(0, bounce + Math.max(0, 0.36 * Math.abs(Math.sin(f.roll)) - 0.55 * Math.cos(f.roll)), 0);
+    this.blob.rotation.z = f.yaw;
+
+    // Sample the rider's own patch of road, including its bank. The rider can
+    // land on a different part of a bend from the sliding bike.
+    const rf = window.TB.road.frame(b.z, b.x, this.riderFrame);
+    const inv = this.inverse.copy(this.group.quaternion).invert();
+    this.floor.position.set(rf.x - fr.x, rf.y - fr.y, rf.z - fr.z).applyQuaternion(inv);
+    this.floor.quaternion.setFromEuler(this.floorAngles.set(-rf.pitch, Math.PI - rf.th, rf.bank, 'YXZ')).premultiply(inv);
+    const R = this.rider, root = R.root;
+    const fold = THREE.MathUtils.smoothstep(t, 0, 0.29);
+    poseRider(R, { lean: f.lean * (1 - fold), speedK: 0.6, fall: fold });
+    root.rotation.set(b.pitch, b.yaw, b.roll, 'YXZ');
+    root.position.copy(R.pelvis.position).applyQuaternion(root.quaternion).negate();
+    // Keep the helmet, elbows, knees and boots above the contact plane.
+    let clearance = 0.14;
+    const support = (point, radius) => {
+      PV.copy(point).applyQuaternion(root.quaternion).add(root.position);
+      clearance = Math.max(clearance, radius - PV.y);
+    };
+    _s.set(0, 0.69, 0.05).applyMatrix4(R.torso.matrix);
+    support(_s, 0.15);
+    for (let i = 0; i < 2; i++) {
+      support(R.arms[i].up.position, 0.085); support(R.arms[i].fo.position, 0.07);
+      support(R.arms[i].hand.position, 0.075); support(R.legs[i].sh.position, 0.10);
+      support(R.legs[i].boot.position, 0.12);
+    }
+    root.position.y += Math.max(clearance, b.y);
+    this.riderShadow.rotation.z = b.yaw;
   }
 
   endCrash() {
-    this.crashed = false;
-    const R = this.rider.root; this.group.remove(R); this.lean.add(R); R.position.set(0, 0, 0); R.rotation.set(0, 0, 0);
-    this.lean.position.set(0, 0, 0);
+    this.crashed = false; this.yaw = 0;
+    const root = this.rider.root;
+    this.chassis.add(root);
+    this.floor.visible = false;
+    root.position.set(0, 0, 0); root.rotation.set(0, 0, 0);
   }
 }
 

@@ -38,13 +38,17 @@ export function createUI(TB) {
   </div>
   <div id="s-garage" class="screen"><div class="dim-bg"></div>
     <div class="screen-title">GARAGE</div>
-    <div class="topline"><span></span><span></span><span class="cash" id="gar-cash"></span></div>
-    <div class="garage-main"><div class="name outline" id="gar-name" style="margin-top:34px"></div></div>
+    <div class="topline"><span class="cash" id="gar-cash"></span></div>
+    <div class="garage-main"><div class="name outline" id="gar-name"></div></div>
+    <div class="engine-test panel"><strong id="gar-engine"></strong>
+      <button type="button" class="tbtn small" id="gar-rev"></button>
+      <div class="desc" id="gar-desc"></div>
+    </div>
     <div class="statbox panel"><div class="status disp" id="gar-status" style="font-size:26px;margin-bottom:6px"></div>
       <div class="row"><span>SPEED</span><div class="bar hot"><i id="st-top"></i></div></div>
       <div class="row"><span>ACCEL</span><div class="bar blue"><i id="st-acc"></i></div></div>
       <div class="row"><span>GRIP</span><div class="bar"><i id="st-grip"></i></div></div>
-      <div class="nums" id="gar-nums"></div><div class="desc" id="gar-desc"></div></div>
+      <div class="nums" id="gar-nums"></div></div>
     <div class="bikecards" id="bikecards"></div>
     <div class="msg" id="gar-msg" style="bottom:100px;color:#d4a63a"></div>
     <div class="hint kb-only">${kb('&larr;')}${kb('&rarr;')} browse &nbsp; ${kb('Enter')} buy or equip &nbsp; ${kb('Space')} back to tracks</div>
@@ -63,7 +67,7 @@ export function createUI(TB) {
     <div class="h-prog panel"><div class="trk" id="h-trk"></div><div class="split-readout" id="h-split"></div><div class="time" id="h-time">0:00.00</div></div>
     <div class="h-cash panel skew"><span id="h-cash">$0</span></div>
     <div class="h-rival panel" id="h-rival" hidden><div class="nm" id="h-rname"></div><div class="bar hot"><i id="h-rbar"></i></div></div>
-    <div class="h-speed panel skew"><span class="ride-status" id="h-ride"></span><div class="v" id="h-mph">0</div><div class="u">MPH</div><div class="bar blue" id="h-sbar"><i></i></div></div>
+    <div class="h-speed panel skew"><span class="ride-status" id="h-ride"></span><div class="gear" id="h-gear" aria-label="Gear"></div><div class="v" id="h-mph">0</div><div class="u">MPH</div><div class="bar blue" id="h-sbar" title="Engine RPM"><i></i></div></div>
     <div class="h-health panel skew"><div class="lb">HEALTH</div><div class="bar seg10" id="h-hbar"><i></i></div></div>
     <div class="dh-div"></div>
     ${[0, 1].map((i) => `<div class="dh dh${i}" id="dh${i}"><div class="dh-pos panel"><span class="who">P${i + 1}</span><span class="n"></span></div>
@@ -130,6 +134,13 @@ export function createUI(TB) {
   const pct = (v) => Math.round(U.clamp(v, 0, 1) * 1000) / 10 + '%';
   const trialButton = $('#sel-trial'), splitText = $('#h-split');
   const rideLabels = [$('#h-ride'), ...document.querySelectorAll('.dh .ride-status')];
+  const gear = $('#h-gear');
+  $('#gar-rev').addEventListener('click', event => {
+    event.currentTarget.blur();
+    TB.audio.init();
+    if (TB.audio.muted) TB.audio.toggleMute();
+    else TB.audio.rev(TB.G.gsel);
+  });
   const delta = (seconds) => (seconds < 0 ? '−' : '+') + Math.abs(seconds).toFixed(2) + ' s';
   function rideStatus(r) {
     if (r.scrub > 0.24) return 'Tire scrub';
@@ -199,6 +210,9 @@ export function createUI(TB) {
       $('#sel-duokeys').hidden = !(can && G.duo); $('#sel-hint').hidden = can && G.duo;
     } else if (name === 'garage') {
       const b = TB.bikes[G.gsel], owned = TB.save.bikes[G.gsel], eq = TB.save.bike === G.gsel;
+      const motor = TB.motion.motors[G.gsel];
+      set('engine', $('#gar-engine'), motor.name + ' · ' + motor.limit.toLocaleString('en-US') + ' RPM');
+      set('rev', $('#gar-rev'), (TB.audio.muted ? 'Enable sound' : 'Rev engine') + (TB.touch?.on ? '' : ' (R)'));
       set('gname', $('#gar-name'), b.name.toUpperCase()); set('gcash', $('#gar-cash'), 'CASH $' + TB.save.cash);
       const status = $('#gar-status'); set('gstat', status, eq ? 'EQUIPPED' : owned ? 'OWNED' : '$' + b.price);
       status.style.color = eq ? '#d4a63a' : owned ? '#9ba04f' : TB.save.cash >= b.price ? '#d9d1bd' : '#c9503a';
@@ -220,7 +234,10 @@ export function createUI(TB) {
       set('split', splitText, splitLabel(run, G.practice));
       set('ride', rideLabels[0], rideStatus(p));
       const mph = Math.round(p.speed * TB.C.mphK); set('mph', E.mph, String(mph));
-      E.sbar.firstElementChild.style.width = pct(p.speed / (p.maxSp || 1)); E.sbar.className = 'bar ' + (p.speed / p.maxSp > 0.9 ? 'hot' : 'blue');
+      const revs = p.crashT >= 0 ? 0 : p.drive.rpm / p.drive.motor.limit;
+      set('gear', gear, revs ? String(p.drive.gear) : '–');
+      gear.classList.toggle('shift', !!revs && p.drive.shift > 0);
+      E.sbar.firstElementChild.style.width = pct(revs); E.sbar.className = 'bar ' + (revs > 0.88 ? 'hot' : 'blue');
       E.hbar.firstElementChild.style.width = pct(p.health / p.maxHealth); E.hbar.classList.toggle('low', p.health / p.maxHealth <= 0.35);
       const startZ = run ? run.startZ : 0, progress = (z) => pct((z - startZ) / (G.finishZ - startZ));
       TB.rivals.list.forEach((r, i) => { if (dots[i]) dots[i].style.left = progress(r.z); }); TB.humans.forEach((h, i) => { if (meDots[i]) meDots[i].style.left = progress(h.z); });

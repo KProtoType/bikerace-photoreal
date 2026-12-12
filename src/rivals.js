@@ -371,8 +371,10 @@
 
       var t = r.crashT < 0 ? TB.traffic.hit(r, 100, 220) : null;
       if (t) RC.trafficContact(r, t);
+      if (r.crashT >= 0) continue;
       for (j = 0; j < V.list.length; j++) { // rivals nudge each other apart
         var o = V.list[j];
+        if (o.crashT >= 0) continue;
         if (o !== r && Math.abs(o.z - r.z) < 200 && Math.abs(o.x - r.x) < 0.14) { r.x += (r.x >= o.x ? 1 : -1) * 0.02; if (o.z > r.z) r.speed = Math.min(r.speed, o.speed); }
       }
       if (!r.finished && r.z >= finishZ) { r.finished = true; r.finishTime = G.raceTime; }

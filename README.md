@@ -13,7 +13,11 @@ This version runs the same simulation and shares your local garage and ghosts wi
 
 ## Riding
 
+Open the [garage](https://kprototype.github.io/bikerace-photoreal/bikerace2/#garage) and select a bike. Tap **Rev engine** or press **R** to hear the engine before equipping it. Each bike has its own firing pattern, redline and automatic gearbox. During the countdown, hold the throttle to rev on the grid. The number next to the speedometer shows the gear, and the bar below shows engine speed. **M** toggles sound.
+
 Use the arrow keys or WASD for throttle, brake and steering. On a phone, rotate to landscape and use the steering pad. Lean takes a moment to build. Brake before a tight bend and roll the throttle back on as the bike straightens up. Tire scrub warns that the bike is starting to run wide. Post-Rain reduces grip and lengthens braking distances for riders and rivals.
+
+Watch the front fork compress under braking and the rear settle on acceleration. The rider braces on the bars, shifts weight into corners and lifts off the seat on gravel. Each wheel follows the road separately. In a fall the bike and rider slide independently, with longer slides on wet pavement. A fallen rider must remount before a finish counts.
 
 At racing speed, tuck in a few bike lengths behind another rider with the throttle open. Wind noise drops and the HUD shows your draft. Pull alongside while the draft is strong to carry a short slingshot into the pass.
 

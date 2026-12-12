@@ -92,18 +92,20 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0c0b0a; col
 .art .lake { position: absolute; left: 0; right: 0; bottom: 28px; height: 20px; }
 
 /* ---------- garage */
-.garage-main { position: absolute; left: 0; right: 0; top: 70px; text-align: center; }
-.garage-main .name { font: 56px var(--display); letter-spacing: 8px; color: var(--bone); }
-.garage-main .status { font: 28px var(--display); }
-.statbox { position: absolute; left: 40px; top: 150px; width: 250px; padding: 14px 16px; }
+.garage-main { position: absolute; left: 0; right: 0; top: 92px; text-align: center; }
+.garage-main .name { font: 42px var(--display); letter-spacing: 6px; color: var(--bone); }
+.engine-test { position: absolute; right: 40px; top: 155px; padding: 14px; width: 238px; text-align: center; }
+.engine-test strong { display: block; margin-bottom: 11px; color: var(--amber); font: bold 13px var(--mono); text-transform: uppercase; }
+.engine-test .tbtn { width: 100%; text-transform: uppercase; min-height: 42px; }
+.statbox { position: absolute; left: 40px; top: 155px; width: 250px; padding: 14px 16px; }
 .statbox .row { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 8px; margin: 9px 0; font-size: 11px; color: var(--dimc); letter-spacing: 2px; }
 .statbox .nums { font-size: 11px; color: var(--amber); letter-spacing: 1px; line-height: 1.6; margin-top: 8px; }
-.statbox .desc { font-size: 12px; color: #b7af9c; margin-top: 12px; line-height: 1.5; border-top: 1px solid rgba(217,209,189,0.15); padding-top: 10px; }
+.engine-test .desc { font-size: 13px; color: var(--bone); margin-top: 12px; line-height: 1.5; border-top: 1px solid rgba(217,209,189,0.15); padding-top: 10px; }
 .bikecards { position: absolute; left: 40px; right: 40px; bottom: 56px; display: flex; gap: 14px; }
 .bc { flex: 1; padding: 8px 10px; text-align: center; border: 1px solid rgba(217,209,189,0.3); background: var(--grain), linear-gradient(rgba(32,28,24,0.9), rgba(13,11,9,0.94)); border-radius: 2px; }
 .bc.sel { border-color: var(--amber); box-shadow: 0 0 0 2px #000, 0 0 0 3px var(--amber); transform: translateY(-5px); }
 .bc .sw { height: 6px; margin-bottom: 6px; filter: saturate(0.6) brightness(0.85); }
-.bc .n { font: 17px var(--display); letter-spacing: 2px; text-transform: uppercase; }
+.bc .n { font: 15px var(--display); letter-spacing: 1px; text-transform: uppercase; }
 .bc .p { font-size: 12px; margin-top: 3px; color: var(--dimc); letter-spacing: 1px; }
 
 /* ---------- results */
@@ -137,9 +139,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0c0b0a; col
 .h-rival { position: absolute; right: 14px; top: 56px; width: 200px; padding: 6px 12px 10px; }
 .h-rival .nm { font: 15px var(--display); letter-spacing: 3px; margin-bottom: 5px; }
 .h-speed { position: absolute; right: 14px; bottom: 14px; width: 214px; height: 88px; padding: 6px 14px; border-right: 4px solid var(--rust); }
-.h-speed .v { font: 58px/60px var(--display); text-align: right; padding-right: 54px; text-shadow: 0 3px 0 #000; color: var(--bone); }
+.h-speed .v { font: 46px/60px var(--display); font-variant-numeric: tabular-nums; text-align: right; padding-right: 57px; text-shadow: 0 3px 0 #000; color: var(--bone); }
 .h-speed .u { position: absolute; right: 16px; top: 38px; font: 20px var(--display); color: var(--rust); letter-spacing: 2px; }
 .h-speed .bar { margin-top: 5px; height: 11px; }
+.h-speed .gear { position: absolute; left: 11px; top: 14px; width: 35px; text-align: center; color: var(--amber); font: bold 28px/33px var(--mono); border: 1px solid currentColor; }
+.h-speed .gear::after { content: "GEAR"; position: absolute; top: 37px; left: 0; width: 100%; font: bold 10px/1 var(--mono); letter-spacing: 1px; color: var(--bone); }
+.h-speed .gear.shift { background: var(--amber); color: var(--ink); }
 .h-health { position: absolute; left: 14px; bottom: 14px; width: 250px; padding: 6px 12px 10px; border-left: 4px solid var(--rust); }
 .h-health .lb { font: 14px var(--display); letter-spacing: 4px; margin-bottom: 4px; color: var(--dimc); }
 .h-health .bar { height: 16px; }
@@ -333,6 +338,8 @@ body.portrait #rotate { display: flex; }
 }
 #gfx-options { display: flex; align-items: center; gap: inherit; }
 #gfx-toggle { display: none; }
+body:has(#s-garage.on) #gfx-toggle { display: block; }
+body:has(#s-garage.on) #gfx-toggle[aria-expanded="false"] + #gfx-options { display: none; }
 #gfx-bar .gfx-btn {
   appearance: none;
   background: rgba(40, 35, 30, 0.92);

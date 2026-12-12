@@ -94,6 +94,8 @@
     G.raceId = (G.raceId || 0) + 1;
     G.koCash = 0; G.ending = false; G.raceTime = 0; G.cd = G.practice ? 1.5 : 3; G.lastCd = 4; G.fin = 0; G.goFlash = 0; G.place = 9; G.total = V.list.length + TB.humans.length;
     TB.hud.clear(); RC.fx.length = 0;
+    TB.humans.forEach(TB.motion.reset);
+    V.list.forEach(TB.motion.reset);
     G.state = 'countdown';
     TB.timing.begin();
   };
@@ -143,8 +145,8 @@
     }
     TB.writeSave();
     G.results = res; G.place = res.place;
-    TB.audio.engine(0, 0, false);
     G.state = 'results';
+    TB.audio.engine(0, 0, false);
   }
 
   TB.finishRace = finishRace; // (also used by the debug shortcut #results)
@@ -178,6 +180,7 @@
     humans.forEach(function (h, n) {
       c = { up: heldBy(n, 'up'), down: heldBy(n, 'down'), left: heldBy(n, 'left'), right: heldBy(n, 'right') };
       if (TB.autoGasActive()) c.up = !c.down; // auto-gas: the throttle is held for you, and braking (down / S) always wins over it
+      h.revving = st === 'countdown' && c.up && !c.down;
       var field = others(h);
       TB.playerCtl.update(h, dt, c, racing, field);
       if (racing && h.crashT < 0 && !h.finished) {
@@ -210,13 +213,15 @@
       }
     });
     if (G.bump > 0) G.bump -= dt;
+    for (i = 0; i < humans.length; i++) TB.motion.step(humans[i], dt);
+    for (i = 0; i < V.list.length; i++) TB.motion.step(V.list[i], dt);
 
     if (racing || st === 'finishing') G.raceTime += dt;
     if (racing) TB.timing.step(p, prevZ, G.raceTime, dt);
     humans.forEach(function (h) {
       if (h.finished) return;
       h.place = ranking(h);
-      if (h.z >= G.finishZ) {
+      if (h.z >= G.finishZ && h.crashT < 0) {
         h.finished = true; h.finishTime = TB.timing.run ? TB.timing.run.time : G.raceTime;
         TB.audio.go(); TB.hud.toast(h.label + 'FINISHED  ' + U.fmtTime(h.finishTime), '#ffd23f');
       }
@@ -229,7 +234,7 @@
       if (G.fin <= 0) finishRace();
     }
 
-    var loud = humans.reduce(function (a, h) { return h.crashT < 0 && h.speed / h.maxSp > a.speed / a.maxSp ? h : a; }, p); // one engine sound: the faster bike
+    var loud = humans.reduce(function (a, h) { return h.crashT < 0 && (a.crashT >= 0 || h.speed / h.maxSp > a.speed / a.maxSp) ? h : a; }, p); // one engine sound: the faster upright bike
     TB.audio.engine(loud.speed / loud.maxSp, loud.throttle || 0, loud.crashT < 0 && G.state !== 'finishing', loud);
     TB.audio.music(true, R.track.musicRoot);
   }

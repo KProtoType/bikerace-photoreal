@@ -46,17 +46,88 @@
   RC.emit = function (e) { if (RC.fx.length < 300) RC.fx.push(e); };
   RC.pop = function (r, text, col) { RC.emit({ type: 'pop', r: r, text: text, col: col }); };
 
-  RC.crash = function (r, reason, dir) {
+  // The chassis and rider have separate momentum. Speeds here are in m/s,
+  // lateral positions in road half-widths and z in the simulation's units.
+  function beginFall(r, reason, closing) {
+    // A sliding wreck cannot set a time before its rider has remounted.
+    if (!r.finished && TB.G.finishZ) r.z = Math.min(r.z, TB.G.finishZ - 1);
+    var speed = r.speed * C.S, side = r.crashDir, hard = reason === 'traffic' || reason === 'scenery';
+    var hit = U.clamp((closing == null ? speed : closing * C.S) / 38, 0.12, 1);
+    var lateral = r.suspension ? r.suspension.lateral : 0;
+    var forward = hard ? Math.max(0, speed - 0.86 * hit * 38) * 0.78 : speed * 0.68;
+    var launch = hard ? 1.8 + 2.2 * hit : reason === 'ko' ? 1.45 : 0.28;
+    r.fall = {
+      hard: hard, hit: hit, time: 0, lean: U.clamp(r.lean, -1, 1), yaw: 0, roll: 0,
+      spin: -side * (hard ? 2.1 + 3.8 * hit : 0.8 + hit * 1.3),
+      vx: lateral * 0.24 + side * (hard ? 2.9 : 1.5) * hit, vz: forward,
+      rider: { x: r.x, z: r.z, y: 0.88, vy: launch, air: true, impacts: 0,
+        vx: lateral * 0.18 + side * (hard ? 1.6 + 2.6 * hit : -1.9 - 1.4 * hit),
+        vz: forward + (hard ? 2 + 3.4 * hit : -Math.min(forward * 0.26, 3.5)),
+        roll: U.clamp(r.lean, -1, 1) * 0.55, pitch: 0, yaw: 0 }
+    };
+    r.speed = forward / C.S;
+  }
+
+  function slide(body, motion, dt, resistance) {
+    var speed = Math.hypot(motion.vx, motion.vz);
+    var stop = TB.road.length - 4 * C.segL;
+    var grip = Math.abs(body.x) > 1 ? 1.36 : TB.road.grip;
+    var loss = Math.min(speed, (resistance * grip + 0.018 * speed * speed) * dt);
+    var k = speed ? 1 - loss / speed : 0;
+    motion.vz *= k; motion.vx *= k;
+    body.z = Math.min(stop, body.z + motion.vz * dt / C.S);
+    body.x += motion.vx * dt / TB.road.roadHalf;
+    var before = body.x;
+    RC.clampX(body, TB.road.segAt(body.z), dt);
+    if (body.x !== before && (before - body.x) * motion.vx > 0) motion.vx *= -0.22;
+  }
+
+  function stepFall(r, dt) {
+    var f = r.fall, b = f.rider, side = r.crashDir;
+    f.time += dt;
+    slide(r, f, dt, f.hard ? 9 : 7.8);
+    if (!r.finished && TB.G.finishZ && r.z >= TB.G.finishZ) {
+      r.z = TB.G.finishZ - 1;
+      f.vz = 0;
+    }
+    r.speed = f.vz / C.S;
+    f.spin *= Math.exp(-dt * (1.8 + 1.5 / (1 + f.vz)));
+    f.yaw += f.spin * dt;
+    f.roll = U.lerp(f.lean * 0.55, side * 1.37, 1 - Math.exp(-10 * f.time));
+    slide(b, b, dt, b.air ? 0 : 8.8);
+    if (b.air) {
+      b.vy -= 9.81 * dt;
+      b.y += b.vy * dt;
+      if (b.y <= 0.19) {
+        b.y = 0.19;
+        var impact = -b.vy;
+        b.vy = impact * (f.hard ? 0.24 : 0.14);
+        b.vx *= 0.72; b.vz *= 0.76;
+        b.impacts++;
+        if (b.vy < 0.85) { b.air = false; b.vy = 0; }
+        if (r.isPlayer && b.impacts === 1) { RC.shake(r, impact); TB.audio.landing(impact); }
+      }
+    }
+    // Low-sides slide on a hip. A head-on impact pitches the rider forward
+    // before the first bounce. Both settle into a supported side pose.
+    var turn = f.hard ? 1.1 : 0.4;
+    b.yaw += side * turn * Math.exp(-1.9 * f.time) * dt;
+    b.roll += (side * 1.49 - b.roll) * (1 - Math.exp(-dt * (b.air ? 3.4 : 14)));
+    b.pitch += ((f.hard && !b.impacts ? 1.15 : 0.08) - b.pitch) * (1 - Math.exp(-dt * 7));
+  }
+
+  RC.crash = function (r, reason, dir, closing) {
     if (r.crashT >= 0 || r.shield > 0) return false;
     if (!r.isPlayer && reason !== 'ko' && TB.rivals) { // too many falls on one stretch: this rider just saves it (slower, back toward the middle) so the road is never blocked by a pile-up
       if (TB.rivals.spotFull(r.z)) { r.speed *= 0.6; r.x -= (r.x > 0 ? 1 : -1) * 0.2; r.shield = 0.5; return false; }
       TB.rivals.noteFall(r.z);
     }
     r.crashT = 0; r.crashDir = dir || (Math.random() < 0.5 ? -1 : 1); r.crashKind = reason; r.atkT = 0; r.vx = 0; r.crashes++;
-    r.wake = null; r.draft = 0; r.slingshot = 0; r.scrub = 0; r.slide = 0; r.brake = false;
+    r.wake = null; r.draft = 0; r.slingshot = 0; r.scrub = 0; r.slide = 0; r.brake = false; r.throttle = 0;
     RC.emit({ type: 'crash', r: r, speed: r.speed });
-    if (r.isPlayer) { RC.shake(r, 22); TB.audio.crash(); TB.hud.toast(r.label + (reason === 'ko' ? 'KNOCKED OFF!' : reason === 'offroad' ? 'OFF THE ROAD!' : 'WIPEOUT!'), '#ff5a3c'); }
-    else if (TB.humans && TB.humans.some(function (h) { return Math.abs(r.z - h.z) < 6000; })) TB.audio.crash();
+    beginFall(r, reason, closing);
+    if (r.isPlayer) { RC.shake(r, 6 + 15 * r.fall.hit); TB.audio.crash(r); TB.hud.toast(r.label + (reason === 'ko' ? 'KNOCKED OFF!' : reason === 'offroad' ? 'OFF THE ROAD!' : 'WIPEOUT!'), '#ff5a3c'); }
+    else if (TB.humans && TB.humans.some(function (h) { return Math.abs(r.z - h.z) < 6000; })) TB.audio.crash(r);
     return true;
   };
 
@@ -68,7 +139,8 @@
       probe.x = x;
       if (TB.traffic.hit(probe, 700, 2600)) return false;
       var l = (TB.rivals ? TB.rivals.list : []), j;
-      for (j = 0; j < l.length; j++) if (l[j].health > 0 && Math.abs(l[j].z - r.z) < 700 && Math.abs(l[j].x - x) < 0.3) return false;
+      for (j = 0; j < l.length; j++) if (l[j] !== r && l[j].health > 0 && Math.abs(l[j].z - r.z) < 700 && Math.abs(l[j].x - x) < 0.3) return false;
+      if (TB.humans && TB.humans.some(function (h) { return h !== r && Math.abs(h.z - r.z) < 700 && Math.abs(h.x - x) < 0.3; })) return false;
       return true;
     }
     for (i = 0; i < cand.length; i++) { c = cand[i]; if (free(c) && Math.abs(c - cand[0]) < bd) { bd = Math.abs(c - cand[0]); best = c; } } // the free spot nearest to where they went down
@@ -84,6 +156,7 @@
     }
     r.down = 0;
     r.shield = RC.INVULN; r.wob = 0; r.vx = 0; r.lean = 0;
+    TB.motion.reset(r, TB.rivals.list.indexOf(r));
     RC.emit({ type: 'respawn', r: r });
   };
 
@@ -100,10 +173,8 @@
     if (r.health <= 0 && r.crashT < 0) { r.shield = 0; RC.crash(r, 'ko', 1); } // (safety net: zero health always means a crash)
     if (r.crashT >= 0) {
       r.crashT += dt;
-      r.speed *= Math.exp(-1.7 * dt);
-      r.z += r.speed * dt;
-      if (r.health <= 0) { // the wreck slides to the roadside. A rival stays there for good; a player is down for 5 s (r.down counts it) and then gets up
-        r.x += U.clamp((r.x >= 0 ? 1 : -1) * RC.maxX() - r.x, -0.6 * dt, 0.6 * dt);
+      if (!r.out) stepFall(r, dt);
+      if (r.health <= 0) { // eliminated rivals stay down, the player gets back up after the count
         if (r.isPlayer) { r.down = Math.max(0, RC.DOWN_TIME - r.crashT); if (r.crashT >= RC.DOWN_TIME) RC.respawn(r); }
         else if (r.crashT >= CRASH_TIME) r.out = true;
       } else if (r.crashT >= CRASH_TIME) RC.respawn(r);
@@ -156,7 +227,7 @@
   RC.trafficContact = function (r, t) {
     var overlap = (t.hw + r.hw) - Math.abs(t.x - r.x), hard = (r.speed - t.speed > 3000) && overlap > 0.55 * (t.hw + r.hw);
     if (hard && r.shield <= 0) {
-      RC.crash(r, 'traffic', r.x >= t.x ? 1 : -1);
+      RC.crash(r, 'traffic', r.x >= t.x ? 1 : -1, r.speed - t.speed);
       RC.hurt(r, 15);
       return true;
     }

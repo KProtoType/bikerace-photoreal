@@ -2,7 +2,7 @@
 <html lang="en" data-compact>
 <head>
 <meta charset="utf-8">
-<meta name="application-version" content="1.1.0">
+<meta name="application-version" content="1.2.0">
 <title>Bikerace 2 — Quick Play</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
@@ -13,7 +13,7 @@
 <meta name="format-detection" content="telephone=no">
 <link rel="icon" href="data:,">
 <link rel="preload" href="emerald-ridge.jpg" as="image" fetchpriority="high">
-<link rel="stylesheet" href="../src/render/ui.css?v=1.1.0">
+<link rel="stylesheet" href="../src/render/ui.css?v=1.2.0">
 <link rel="stylesheet" href="quick.css?v=2">
 <script type="importmap">
 {
@@ -23,9 +23,10 @@
     "../src/render/scene.js": "../src/render/scene.js?v=quick1",
     "../src/render/props.js": "../src/render/props.js?v=quick1",
     "three/addons/loaders/GLTFLoader.js": "./loader.js",
-    "../src/render/vehicles.js": "../src/render/vehicles.js?v=1.1.0",
+    "../src/render/fx.js": "../src/render/fx.js?v=1.2.0",
+    "../src/render/vehicles.js": "../src/render/vehicles.js?v=1.2.0",
     "../src/render/world.js": "../src/render/world.js?v=1.1.0",
-    "../src/render/ui.js": "../src/render/ui.js?v=1.1.0",
+    "../src/render/ui.js": "../src/render/ui.js?v=1.2.0",
     "../src/render/touch.js": "../src/render/touch.js?v=1.1.0",
     "three": "../vendor/three/three.module.js",
     "three/addons/": "../vendor/three/addons/"
@@ -36,7 +37,7 @@
 <link rel="modulepreload" href="../vendor/three/three.module.js">
 <link rel="modulepreload" href="../vendor/three/addons/loaders/GLTFLoader.js">
 <link rel="modulepreload" href="meshopt_decoder.js">
-<link rel="modulepreload" href="../src/render/main.js?v=quick1">
+<link rel="modulepreload" href="../src/render/main.js?v=1.2.0">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -74,6 +75,19 @@
   {
     const launch = document.getElementById('launch');
     const retry = document.getElementById('retry');
+    // A phone may receive its only user gesture before the renderer loads.
+    launch.addEventListener('click', event => {
+      if (!event.target.closest('button')) return;
+      try {
+        const game = window.TB = window.TB || {};
+        if (game.audio && game.motion) return game.audio.init();
+        const Context = window.AudioContext || window.webkitAudioContext;
+        if (Context && !game.startupAudio) {
+          game.startupAudio = new Context();
+          game.startupAudio.resume();
+        }
+      } catch (_) { /* Audio is optional. */ }
+    }, { capture: true });
     retry.onclick = () => location.reload();
     const checkLoad = () => setTimeout(() => { if (!window.__tbReady) retry.hidden = false; }, 12000);
     if (/[#&](race=|hairpin|select|garage)/.test(location.hash)) checkLoad();
@@ -90,18 +104,19 @@
   }
 </script>
 <script defer src="../src/ns.js?v=1.1.0"></script>
-<script defer src="../src/audio.js?v=1.1.0"></script>
+<script defer src="../src/audio.js?v=1.2.0"></script>
 <script defer src="../src/tracks.js?v=1.1.0"></script>
 <script defer src="../src/road.js?v=1.1.0"></script>
 <script defer src="../src/timing.js?v=1.1.0"></script>
-<script defer src="../src/racer.js?v=1.1.0"></script>
+<script defer src="../src/racer.js?v=1.2.0"></script>
+<script defer src="../src/motion.js?v=1.2.0"></script>
 <script defer src="../src/combat.js"></script>
 <script defer src="../src/player.js?v=1.1.0"></script>
 <script defer src="../src/traffic.js"></script>
-<script defer src="../src/rivals.js?v=1.1.0"></script>
+<script defer src="../src/rivals.js?v=1.2.0"></script>
 <script defer src="../src/hud.js"></script>
 <script defer src="../src/menus.js?v=1.1.0"></script>
-<script defer src="../src/game.js?v=1.1.0"></script>
-<script type="module" src="../src/render/main.js?v=quick1"></script>
+<script defer src="../src/game.js?v=1.2.0"></script>
+<script type="module" src="../src/render/main.js?v=1.2.0"></script>
 </body>
 </html>
