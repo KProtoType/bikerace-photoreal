@@ -54,6 +54,13 @@ async function main() {
   const btnQuality = document.getElementById('gfx-quality');
   const btnCompare = document.getElementById('gfx-compare');
   const fpsEl = document.getElementById('gfx-fps');
+  const gfxToggle = document.getElementById('gfx-toggle');
+  gfxToggle.addEventListener('click', () => {
+    gfxToggle.setAttribute('aria-expanded', String(gfxToggle.getAttribute('aria-expanded') !== 'true'));
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!e.target.closest('#gfx-bar')) gfxToggle.setAttribute('aria-expanded', 'false');
+  });
 
   function syncToolbar() {
     if (btnWeather) btnWeather.textContent = 'WEATHER: ' + (WEATHER_LABELS[PERF.weather] || 'SUNNY');

@@ -24,6 +24,7 @@ Finish a solo race or trial to record a translucent, non-colliding personal-best
 Serve this directory with a static HTTP server and open it in a WebGL 2 browser. Run the simulation checks with `node tests/riding.test.cjs`.
 
 ## Graphics Controls
+On smaller screens, tap **Graphics** to open these controls.
 - **Weather / Time of Day (`O` key or top-right button):** Sunny, Golden Hour, Post-Rain (wet asphalt & puddles)
 - **Quality (`U` key or top-right button):** Ultra (4K shadows, 4x MSAA, live water reflections), High (60 fps desktop), Balanced (mobile/lightweight)
 - **Compare (`I` key or top-right button):** Flip live between Photoreal and Original look

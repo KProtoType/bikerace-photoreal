@@ -31,12 +31,14 @@
 <canvas id="game"></canvas>
 <div id="fx"></div>
 <div id="stage"><div id="ui"></div></div>
-<div id="gfx-bar" aria-label="Graphics Preview Controls">
-  <span class="gfx-tag">PHOTOREAL</span>
+<div id="gfx-bar" aria-label="Graphics controls">
+  <button type="button" class="gfx-btn" id="gfx-toggle" aria-expanded="false" aria-controls="gfx-options">Graphics</button>
+  <div id="gfx-options">
   <button type="button" class="gfx-btn" id="gfx-weather" title="Cycle Weather &amp; Time of Day (Key: O)">WEATHER: SUNNY</button>
   <button type="button" class="gfx-btn" id="gfx-quality" title="Cycle Graphics Quality (Key: U)">QUALITY: HIGH</button>
   <button type="button" class="gfx-btn" id="gfx-compare" title="Compare Photoreal vs Original Look (Key: I)">LOOK: PHOTOREAL</button>
   <span class="gfx-fps" id="gfx-fps">-- FPS</span>
+  </div>
 </div>
 <div id="boot"><div class="bootbox"><div class="bootlogo">BIKERACE</div><div id="bootmsg">Loading photoreal engine...</div></div></div>
 <div id="rotate"><div class="rotbox"><div class="phone"></div><div class="rt">ROTATE YOUR PHONE</div><div class="rs">Bikerace is played sideways. Turn your phone to landscape to keep racing.</div></div></div>
