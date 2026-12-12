@@ -2,19 +2,25 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="application-version" content="1.1.0">
 <title>Bikerace — Photoreal Edition</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Bikerace Preview">
+<meta name="apple-mobile-web-app-title" content="Bikerace">
 <meta name="theme-color" content="#0d1224">
 <meta name="format-detection" content="telephone=no">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="src/render/ui.css">
+<link rel="stylesheet" href="src/render/ui.css?v=1.1.0">
 <script type="importmap">
 {
   "imports": {
+    "./src/render/perf.js": "./src/render/perf.js?v=1.1.0",
+    "./src/render/vehicles.js": "./src/render/vehicles.js?v=1.1.0",
+    "./src/render/world.js": "./src/render/world.js?v=1.1.0",
+    "./src/render/ui.js": "./src/render/ui.js?v=1.1.0",
+    "./src/render/touch.js": "./src/render/touch.js?v=1.1.0",
     "three": "./vendor/three/three.module.js",
     "three/addons/": "./vendor/three/addons/"
   }
@@ -26,7 +32,7 @@
 <div id="fx"></div>
 <div id="stage"><div id="ui"></div></div>
 <div id="gfx-bar" aria-label="Graphics Preview Controls">
-  <span class="gfx-tag">PHOTOREAL PREVIEW</span>
+  <span class="gfx-tag">PHOTOREAL</span>
   <button type="button" class="gfx-btn" id="gfx-weather" title="Cycle Weather &amp; Time of Day (Key: O)">WEATHER: SUNNY</button>
   <button type="button" class="gfx-btn" id="gfx-quality" title="Cycle Graphics Quality (Key: U)">QUALITY: HIGH</button>
   <button type="button" class="gfx-btn" id="gfx-compare" title="Compare Photoreal vs Original Look (Key: I)">LOOK: PHOTOREAL</button>
@@ -35,18 +41,19 @@
 <div id="boot"><div class="bootbox"><div class="bootlogo">BIKERACE</div><div id="bootmsg">Loading photoreal engine...</div></div></div>
 <div id="rotate"><div class="rotbox"><div class="phone"></div><div class="rt">ROTATE YOUR PHONE</div><div class="rs">Bikerace is played sideways. Turn your phone to landscape to keep racing.</div></div></div>
 <div id="errbox" hidden></div>
-<script src="src/ns.js"></script>
-<script src="src/audio.js"></script>
-<script src="src/tracks.js"></script>
-<script src="src/road.js"></script>
-<script src="src/racer.js"></script>
+<script src="src/ns.js?v=1.1.0"></script>
+<script src="src/audio.js?v=1.1.0"></script>
+<script src="src/tracks.js?v=1.1.0"></script>
+<script src="src/road.js?v=1.1.0"></script>
+<script src="src/timing.js?v=1.1.0"></script>
+<script src="src/racer.js?v=1.1.0"></script>
 <script src="src/combat.js"></script>
-<script src="src/player.js"></script>
+<script src="src/player.js?v=1.1.0"></script>
 <script src="src/traffic.js"></script>
-<script src="src/rivals.js"></script>
+<script src="src/rivals.js?v=1.1.0"></script>
 <script src="src/hud.js"></script>
-<script src="src/menus.js"></script>
-<script src="src/game.js"></script>
-<script type="module" src="src/render/main.js"></script>
+<script src="src/menus.js?v=1.1.0"></script>
+<script src="src/game.js?v=1.1.0"></script>
+<script type="module" src="src/render/main.js?v=1.1.0"></script>
 </body>
 </html>

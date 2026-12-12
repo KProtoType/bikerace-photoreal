@@ -12,7 +12,7 @@ export function createUI(TB) {
   root.innerHTML = `
   <div id="s-title" class="screen"><div class="vig"></div>
     <div class="logo"><span class="l1">Bike</span><span class="l2">race</span><div class="rule"></div></div>
-    <div class="tagline">Race eight rivals. Punch and kick riders beside you. Finish on the podium to win cash and unlock bikes and tracks.</div>
+    <div class="tagline">Tuck in behind a rival to draft. Pull out to pass, or fight them side by side. Brake early for wet corners.</div>
     <div class="controls panel kb-only"><h3>CONTROLS</h3><div class="grid">
       <div>${kb('W')}${kb('&uarr;')} Throttle</div><div>${kb('Z')}${kb('J')} Punch left</div>
       <div>${kb('S')}${kb('&darr;')} Brake</div><div>${kb('X')}${kb('K')} Punch right</div>
@@ -30,6 +30,7 @@ export function createUI(TB) {
     <div class="topline"><span id="sel-bike"></span><span class="screen-title" style="position:static;font-size:40px">SELECT TRACK</span><span class="cash" id="sel-cash"></span></div>
     <div class="modes"><button type="button" class="pill" data-act="level"><b id="sel-level"></b></button><button type="button" class="pill kb-only" id="sel-players" data-act="players"><b id="sel-duo"></b></button><button type="button" class="pill kb-only" id="sel-ag" data-act="autogaskb"><b id="sel-agt"></b></button></div>
     <div class="cards" id="cards"></div>
+    <button type="button" class="pill trial-entry" id="sel-trial" data-act="hairpin">Hairpin trial <span class="kb-only">(H)</span></button>
     <div class="msg" id="sel-msg"></div>
     <div class="hint kb-only" id="sel-hint">${kb('&larr;')}${kb('&rarr;')} choose &nbsp; ${kb('&uarr;')}${kb('&darr;')} level &nbsp; ${kb('T')} 1 or 2 players &nbsp; ${kb('V')} auto-gas &nbsp; ${kb('Enter')} race &nbsp; ${kb('G')} garage &nbsp; ${kb('Esc')} title</div>
     <div class="hint kb-only duo-keys" id="sel-duokeys">P1: ${kb('W')}${kb('A')}${kb('S')}${kb('D')} drive, ${kb('Z')}${kb('X')} punch, ${kb('C')} kick &nbsp;&nbsp; P2: arrows drive, ${kb('J')}${kb('K')} punch, ${kb('L')} kick</div>
@@ -50,24 +51,25 @@ export function createUI(TB) {
     <div class="tbar touch-only">${btn('gback', 'BACK TO TRACKS')}${btn('gprev', '&lt; PREV')}${btn('gnext', 'NEXT &gt;')}${btn('gact', 'EQUIP', 'go js-gact')}</div>
   </div>
   <div id="s-results" class="screen"><div class="dim-bg"></div>
-    <div class="screen-title" style="top:14px;font-size:46px">RACE RESULTS</div>
+    <div class="screen-title" id="res-title" style="top:14px;font-size:46px">RACE RESULTS</div>
     <div class="topline" style="top:70px;justify-content:center;color:#9b9482;letter-spacing:3px" id="res-sub"></div>
     <div class="res-grid"><div class="panel ranktbl" id="res-tbl"></div><div class="panel earn" id="res-earn"></div></div>
-    <div class="hint blink kb-only" style="font:24px var(--display);letter-spacing:6px;color:#d9d1bd">PRESS ENTER FOR THE GARAGE</div>
-    <div class="tbar touch-only">${btn('next', 'CONTINUE TO THE GARAGE', 'go')}</div>
+    <div class="hint blink kb-only normal-result" style="font:24px var(--display);letter-spacing:6px;color:#d9d1bd">PRESS ENTER FOR THE GARAGE</div>
+    <div class="tbar touch-only normal-result">${btn('next', 'CONTINUE TO THE GARAGE', 'go')}</div>
+    <div class="trial-actions">${btn('back', 'Tracks')}${btn('next', 'Ride again', 'go')}</div>
   </div>
   <div id="hud">
     <div class="h-pos panel skew"><div class="n" id="h-place">1ST</div><div class="t" id="h-total">/9</div></div>
-    <div class="h-prog panel"><div class="trk" id="h-trk"></div><div class="time" id="h-time">0:00.00</div></div>
+    <div class="h-prog panel"><div class="trk" id="h-trk"></div><div class="split-readout" id="h-split"></div><div class="time" id="h-time">0:00.00</div></div>
     <div class="h-cash panel skew"><span id="h-cash">$0</span></div>
     <div class="h-rival panel" id="h-rival" hidden><div class="nm" id="h-rname"></div><div class="bar hot"><i id="h-rbar"></i></div></div>
-    <div class="h-speed panel skew"><div class="v" id="h-mph">0</div><div class="u">MPH</div><div class="bar blue" id="h-sbar"><i></i></div></div>
+    <div class="h-speed panel skew"><span class="ride-status" id="h-ride"></span><div class="v" id="h-mph">0</div><div class="u">MPH</div><div class="bar blue" id="h-sbar"><i></i></div></div>
     <div class="h-health panel skew"><div class="lb">HEALTH</div><div class="bar seg10" id="h-hbar"><i></i></div></div>
     <div class="dh-div"></div>
     ${[0, 1].map((i) => `<div class="dh dh${i}" id="dh${i}"><div class="dh-pos panel"><span class="who">P${i + 1}</span><span class="n"></span></div>
       <div class="dh-rival panel"><div class="nm"></div><div class="bar hot"><i></i></div></div>
       <div class="dh-c outline"></div>
-      <div class="dh-low panel"><div class="v"></div><div class="u">MPH</div><div class="bar hp seg10"><i></i></div></div><div class="dh-down"><div class="dn-t">DOWN</div><div class="dn-n"></div><div class="dn-s">GETTING UP</div></div></div>`).join('')}
+      <div class="dh-low panel"><span class="ride-status"></span><div class="v"></div><div class="u">MPH</div><div class="bar hp seg10"><i></i></div></div><div class="dh-down"><div class="dn-t">DOWN</div><div class="dn-n"></div><div class="dn-s">GETTING UP</div></div></div>`).join('')}
     <div class="h-toasts" id="h-toasts"></div>
     <div class="h-center outline" id="h-center" hidden></div>
     <div class="h-down" id="h-down" hidden><div class="dn-t">DOWN</div><div class="dn-n"></div><div class="dn-s">GETTING UP</div></div>
@@ -111,6 +113,11 @@ export function createUI(TB) {
     trk.innerHTML = ''; for (let i = 1; i < 10; i++) { const t = document.createElement('div'); t.className = 'tick'; t.style.left = i * 10 + '%'; trk.appendChild(t); }
     dots = TB.rivals.list.map((r) => { const d = document.createElement('div'); d.className = 'dot'; d.style.background = r.suit; trk.appendChild(d); return d; });
     meDots = TB.humans.map((h, i) => { const d = document.createElement('div'); d.className = 'dot me'; if (i) { d.style.background = '#c9503a'; d.style.boxShadow = '0 0 8px rgba(201,80,58,0.7)'; } trk.appendChild(d); return d; });
+    const run = TB.timing.run;
+    if (run) for (const gate of run.gates.slice(0, -1)) {
+      const mark = document.createElement('div'); mark.className = 'split-tick';
+      mark.style.left = pct((gate.z - run.startZ) / (run.finishZ - run.startZ)); trk.appendChild(mark);
+    }
   }
 
   let cur = '', lastRace = -1, cache = {}, toastSeen = 0;
@@ -121,6 +128,26 @@ export function createUI(TB) {
   const agEls = { set textContent(v) { document.querySelectorAll('.js-autogas').forEach((e) => { e.textContent = v; }); } };
   const kbEls = { set textContent(v) { ['#sel-agt', '#pause-agt'].forEach((q) => { $(q).textContent = v; }); $('#sel-ag').classList.toggle('on', !!TB.autoGasKb); $('#pause-ag').classList.toggle('on', !!TB.autoGasKb); } };
   const pct = (v) => Math.round(U.clamp(v, 0, 1) * 1000) / 10 + '%';
+  const trialButton = $('#sel-trial'), splitText = $('#h-split');
+  const rideLabels = [$('#h-ride'), ...document.querySelectorAll('.dh .ride-status')];
+  const delta = (seconds) => (seconds < 0 ? '−' : '+') + Math.abs(seconds).toFixed(2) + ' s';
+  function rideStatus(r) {
+    if (r.scrub > 0.24) return 'Tire scrub';
+    if (r.slingshot > 0.08) return 'Slingshot';
+    if (r.wake && r.draft > 0.08) return 'Draft ' + Math.round(r.draft * 100) + '%';
+    return '';
+  }
+  function splitLabel(run, practice) {
+    if (!run) return '';
+    if (run.invalid) return run.invalid + ' · Ghost timing off';
+    const i = run.splits.length - 1;
+    if (i < 0) {
+      if (practice) return 'Left hairpin · Brake before turn-in';
+      return run.best ? run.surface + ' ghost · ' + U.fmtTime(run.best.time) : run.surface + ' · Set your first ghost';
+    }
+    const gap = run.best ? delta(run.splits[i] - run.best.splits[i]) : U.fmtTime(run.splits[i]);
+    return run.gates[i].name + ' · ' + gap;
+  }
 
   function showScreen(name) {
     for (const k in screens) screens[k].classList.toggle('on', k === name);
@@ -129,6 +156,19 @@ export function createUI(TB) {
 
   function fillResults(G) {
     const res = G.results; if (!res) return;
+    const run = TB.timing.run;
+    screens.results.classList.toggle('trial-result', !!res.practice);
+    $('#res-title').textContent = res.practice ? 'HAIRPIN TRIAL' : 'RACE RESULTS';
+    if (res.practice) {
+      const bike = TB.bikes[TB.save.bike].name;
+      $('#res-sub').textContent = 'Emerald Ridge · ' + bike + ' · ' + (run.invalid ? 'Mixed conditions' : run.surface);
+      $('#res-tbl').innerHTML = '<div class="trial-row trial-head"><span>Split</span><span>Time</span><span>Gap</span></div>' +
+        run.gates.map((g, i) => `<div class="trial-row"><span>${esc(g.name)}</span><b>${U.fmtTime(run.splits[i])}</b><span>${run.best ? delta(run.splits[i] - run.best.splits[i]) : '—'}</span></div>`).join('');
+      $('#res-earn').innerHTML = `<div class="trial-head">Run time</div><div class="trial-time">${U.fmtTime(res.time)}</div>
+        <div class="trial-verdict">${run.invalid ? esc(run.invalid) : run.improved ? (run.best ? 'New personal best' : 'First ghost recorded') : 'Personal best ' + U.fmtTime(run.personalBestTime)}</div>
+        <p class="trial-hint">Enter to ride again · Esc for tracks</p>`;
+      return;
+    }
     $('#res-sub').textContent = TB.tracks[G.trackIdx].name.toUpperCase() + '    ' + U.fmtTime(res.time);
     $('#res-tbl').innerHTML = res.order.map((o, i) => `<div class="r ${o.isPlayer ? 'me' : ''}"><span class="pos ${i === 0 ? 'gold' : ''}">${U.ordinal(i + 1)}</span><span class="dot" style="background:${o.suit}"></span><span class="${o.isPlayer ? 'gold' : ''}">${esc(o.name)}</span><span class="dim" style="text-align:right;font-size:12px">${o.fin ? U.fmtTime(o.t) : o.out ? 'OUT' : 'racing'}</span></div>`).join('');
     const big = res.duo ? res.players.map((q) => `<div class="place duo disp outline ${q.place === 1 ? 'gold' : ''}">${esc(q.name)} ${U.ordinal(q.place)}</div>`).join('') : `<div class="place disp outline ${res.place === 1 ? 'gold' : ''}">${U.ordinal(res.place) + ' place'}</div>`;
@@ -137,6 +177,7 @@ export function createUI(TB) {
       ${prizes}<div class="line"><span>KO bonus (${res.kos} KO)</span><b>$${res.koCash}</b></div>
       <div class="line tot"><span>Total earned</span><b>$${res.prize + res.koCash}</b></div><div class="line"><span>Cash now</span><b>$${TB.save.cash}</b></div>
       ${res.best ? '<div class="disp gold outline" style="font-size:28px;margin-top:14px;letter-spacing:3px">NEW BEST TIME!</div>' : ''}
+      ${run && run.improved ? '<div class="ghost-result">' + (run.best ? 'New ' : 'First ') + run.surface + ' ghost</div>' : ''}
       ${res.unlocked ? `<div class="disp green outline" style="font-size:20px;margin-top:10px">TRACK UNLOCKED: ${esc(res.unlocked.toUpperCase())}</div>` : ''}
       ${res.levelUp ? `<div class="disp green outline" style="font-size:20px;margin-top:10px">LEVEL UNLOCKED: ${esc(res.levelUp.toUpperCase())}</div>` : ''}`;
   }
@@ -148,6 +189,7 @@ export function createUI(TB) {
     const kbT = 'AUTO-GAS: ' + (TB.autoGasKb ? 'ON' : 'OFF') + '  (V)'; set('agkb', kbEls, kbT, 'textContent'); // computers: the V key or a click
     if (name !== cur) { cur = name; showScreen(name); cache = {}; if (name === 'results') fillResults(G); }
     if (name === 'select') {
+      trialButton.hidden = G.duo || !TB.tracks[G.sel].trial;
       cardEls.forEach((c, i) => { c.classList.toggle('sel', i === G.sel); c.classList.toggle('locked', !TB.save.unlocked[i]); const b = TB.save.best[TB.save.level][i]; c.querySelector('.best').textContent = b ? 'Best ' + U.fmtTime(b) : 'No best time yet'; });
       set('selcash', $('#sel-cash'), '$' + TB.save.cash); set('selbike', $('#sel-bike'), 'Bike: ' + TB.bikes[TB.save.bike].name);
       set('selmsg', $('#sel-msg'), G.msgT > 0 ? G.msg : '');
@@ -169,16 +211,22 @@ export function createUI(TB) {
     } else if (name === 'hud') {
       const p = TB.player; if (!p) return;
       const duo = !!G.duo && TB.humans.length > 1; hud.classList.toggle('duo', duo);
+      hud.classList.toggle('trial-hud', !!G.practice);
       if (lastRace !== G.raceId) { lastRace = G.raceId; buildProgress(); toastSeen = 0; E.toasts.innerHTML = ''; }
-      set('place', E.place, U.ordinal(G.place).toUpperCase()); set('total', E.total, '/' + G.total);
-      set('time', E.time, U.fmtTime(G.raceTime)); set('cash', E.cash, '$' + TB.save.cash);
+      set('place', E.place, G.practice ? 'TRIAL' : U.ordinal(G.place).toUpperCase());
+      set('total', E.total, G.practice ? (TB.road.grip < 1 ? 'WET' : 'DRY') : '/' + G.total);
+      set('time', E.time, U.fmtTime(p.finished && !duo ? p.finishTime : G.raceTime)); set('cash', E.cash, '$' + TB.save.cash);
+      const run = TB.timing.run;
+      set('split', splitText, splitLabel(run, G.practice));
+      set('ride', rideLabels[0], rideStatus(p));
       const mph = Math.round(p.speed * TB.C.mphK); set('mph', E.mph, String(mph));
       E.sbar.firstElementChild.style.width = pct(p.speed / (p.maxSp || 1)); E.sbar.className = 'bar ' + (p.speed / p.maxSp > 0.9 ? 'hot' : 'blue');
       E.hbar.firstElementChild.style.width = pct(p.health / p.maxHealth); E.hbar.classList.toggle('low', p.health / p.maxHealth <= 0.35);
-      const fz = TB.road.finishZ;
-      TB.rivals.list.forEach((r, i) => { if (dots[i]) dots[i].style.left = pct(r.z / fz); }); TB.humans.forEach((h, i) => { if (meDots[i]) meDots[i].style.left = pct(h.z / fz); });
+      const startZ = run ? run.startZ : 0, progress = (z) => pct((z - startZ) / (G.finishZ - startZ));
+      TB.rivals.list.forEach((r, i) => { if (dots[i]) dots[i].style.left = progress(r.z); }); TB.humans.forEach((h, i) => { if (meDots[i]) meDots[i].style.left = progress(h.z); });
       if (duo) TB.humans.forEach((h, i) => {
         const el = DH[i], near2 = TB.combat.nearest(h, TB.humans.filter((o) => o !== h).concat(TB.rivals.list));
+        set('ride' + i, rideLabels[i + 1], rideStatus(h));
         set('dhn' + i, el.n, U.ordinal(h.place).toUpperCase()); set('dhv' + i, el.v, String(Math.round(h.speed * TB.C.mphK)));
         el.hp.style.width = pct(h.health / h.maxHealth); el.hpb.classList.toggle('low', h.health / h.maxHealth <= 0.35);
         el.rival.hidden = !near2; if (near2) { set('dhr' + i, el.rn, near2.name.toUpperCase()); el.rb.style.width = pct(near2.health / near2.maxHealth); }

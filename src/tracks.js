@@ -58,6 +58,8 @@
     // ---------------------------------------------------------------- 1. alpine lake road
     {
       name: 'Emerald Ridge', tag: 'Alpine lake road. Hairpins, big climbs, cliff-top ridge.',
+      // Segment indices on the seed-7 course. The timing line is 68 m up the exit straight.
+      trial: { start: 475, apex: 527, exit: 546, finish: 631, entryMph: 70 },
       seed: 7, segs: 6400, diff: 0.93, roadW: 1200, laneCount: 2, stars: 1,
       rival: { skill: 0.42, aggr: 0.85, dmg: 0.85, hp: 0.9 }, // weekend riders: they get hairpins and hills wrong, fall often and hit softly
       lanes: [-0.5, 0.5], traffic: 9, musicRoot: 55,

@@ -128,9 +128,11 @@ export function setQualityTier(tier) {
 export function setWeatherMode(mode) {
   if (!WEATHER_MODES.includes(mode)) return false;
   PERF.weather = mode;
+  window.TB.road.setWet(mode === 'rain');
   try { window.localStorage.setItem('throttleBrawl.preview.weather', mode); } catch (e) { /* ignore */ }
   return true;
 }
 
 window.TB = window.TB || {};
 window.TB.perf = PERF;
+window.TB.road.setWet(startWeather === 'rain');

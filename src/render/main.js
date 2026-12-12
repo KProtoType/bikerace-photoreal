@@ -2,7 +2,7 @@
 // particle FX, live weather/quality/compare controls, camera, HUD and input.
 import * as THREE from 'three';
 import { createScene } from './scene.js';
-import { loadVehicleAssets, RacerRig, TrafficRig } from './vehicles.js';
+import { loadVehicleAssets, RacerRig, TrafficRig, makeGhostBike } from './vehicles.js';
 import { makeProps } from './props.js';
 import { buildWorld } from './world.js';
 import { createUI } from './ui.js';
@@ -34,7 +34,13 @@ async function main() {
   const fxLayer = document.getElementById('fx');
 
   ui.bootMsg('Loading photoreal bikes & textures...');
-  const sc = createScene(document.getElementById('game'));
+  let sc;
+  try { sc = createScene(document.getElementById('game')); }
+  catch (error) {
+    if (!/WebGL context/i.test(error.message)) throw error;
+    ui.bootMsg('3D graphics unavailable. Enable graphics acceleration or open this game in a browser with WebGL 2.');
+    return;
+  }
   TB.sc = sc;
   const fx3d = createFX(sc.scene);
   await loadVehicleAssets();
@@ -123,13 +129,20 @@ async function main() {
 
   // ---------------------------------------------------------------- rigs
   let rigs = [], trafficRigs = [], showRig = null, showKey = '';
+  let ghost = null;
+  const replayPose = {};
   const frA = {}, frB = {};
-  function clearRigs() { for (const r of rigs) scene.remove(r.rig.group); for (const t of trafficRigs) scene.remove(t.rig.group); rigs = []; trafficRigs = []; }
-  function clearShow() { if (showRig) { scene.remove(showRig.group); showRig = null; } showKey = ''; }
+  function clearRigs() {
+    for (const { rig } of rigs.concat(trafficRigs)) { scene.remove(rig.group); rig.dispose(); }
+    rigs = []; trafficRigs = [];
+    if (ghost) ghost.visible = false;
+  }
+  function clearShow() { if (showRig) { scene.remove(showRig.group); showRig.dispose(); showRig = null; } showKey = ''; }
   function setupRace() {
     clearRigs(); clearShow(); fx3d.clear();
     const add = (r) => { const rig = new RacerRig({ body: r.body, suit: r.suit, helmet: r.helmet }, r.isPlayer); scene.add(rig.group); rigs.push({ r, rig }); };
     TB.humans.forEach(add); TB.rivals.list.forEach(add);
+    if (!ghost && !G.duo) { ghost = makeGhostBike(rigs[0].rig); scene.add(ghost); }
     TB.traffic.list.forEach((t) => { const rig = new TrafficRig(t); scene.add(rig.group); trafficRigs.push({ t, rig }); });
     cams.forEach((c) => { c.init = false; }); popEls.forEach((p) => p.el.remove()); popEls = [];
   }
@@ -248,9 +261,11 @@ async function main() {
   // ---------------------------------------------------------------- start-up state
   TB.loadSave();
   let stopAt = parseFloat(param('stop', '0')) || 0, simTime = 0, auto = /[#&]auto/.test(hash);
+  TB.autoDemo = auto;
   const autoStart = TB.debugStart(hash);
   if (!autoStart) {
-    if (/garage/.test(hash)) { G.state = 'garage'; G.gsel = parseInt(param('bike', '0'), 10) || 0; }
+    if (/[#&]hairpin(?:&|$)/.test(hash)) TB.startRace(0, true);
+    else if (/garage/.test(hash)) { G.state = 'garage'; G.gsel = parseInt(param('bike', '0'), 10) || 0; }
     else if (/select/.test(hash)) { G.state = 'select'; G.sel = parseInt(param('sel', '0'), 10) || 0; }
   }
   const demoR = { z: 0, x: 0, speed: 9000, maxSp: 11000, lean: 0, wobPh: 0, wob: 0, flash: 0, shield: 0, crashT: -1, atkT: 0, atkDur: 0.3, atkType: 'punch', atkSide: 1 };
@@ -327,6 +342,16 @@ async function main() {
           R.frame(x.t.z, x.t.x, frB); x.rig.update(x.t, frB, dt); x.rig.far(farFrom(x.rig.group));
           if (x.rig.isFar < 1) fx3d.emitTrafficSpray(x.t, frB);
         }
+        if (ghost) {
+          ghost.visible = TB.timing.pose(G.raceTime, replayPose) && Math.abs(replayPose.z - TB.player.z) * S < 240;
+          if (ghost.visible) {
+            R.frame(replayPose.z, replayPose.x, frB);
+            ghost.position.set(frB.x, frB.y, frB.z);
+            ghost.rotation.set(-frB.pitch, Math.PI - frB.th, replayPose.lean * 0.55 + frB.bank, 'YXZ');
+            const gap = Math.abs(replayPose.z - TB.player.z) * S;
+            ghost.material.opacity = Math.min(0.38, 0.10 + gap * 0.08);
+          }
+        }
         humans.forEach((h, i) => {
           const speedK = Math.min(1, h.speed / (C.baseMax * 1.2));
           chaseCamera(cams[i], h, dt, speedK, h.shake || 0, duo ? 12 : 0);
@@ -387,7 +412,7 @@ async function main() {
         if (perfAcc > 1.8) { const avg = perfAcc / perfN; perfAcc = 0; perfN = 0; if (avg > 1 / 40 && sc.getRatio() > PERF.minRatio + 0.01) { const r = Math.max(PERF.minRatio, sc.getRatio() * Math.max(0.75, Math.min(0.92, Math.sqrt(1 / 48 / avg)))); sc.setRatio(r); } }
       }
       window.__tbStopTime = stopAt; if (stopAt && simTime >= stopAt) window.__tbDone = true;
-      if (!window.__tbReady) { window.__tbReady = true; ui.hideBoot(); document.title = 'Bikerace — Photoreal Preview'; }
+      if (!window.__tbReady) { window.__tbReady = true; ui.hideBoot(); }
     } catch (e) { showError(e); building = false; }
   }
   requestAnimationFrame(frame);

@@ -113,13 +113,13 @@
   function set(p, v, t, k) { p.setTargetAtTime(v, t, k); }
 
   // Called every simulation step: speed fraction 0..1, throttle 0/1, engine running?
-  A.engine = function (pct, thr, on) {
+  A.engine = function (pct, thr, on, rider) {
     if (!A.ready) return;
     try {
       var c = A.ctx, t = c.currentTime;
       if (t - A.lastUpd < 0.028) return;
       var dt = A.lastUpd < 0 ? 0.03 : Math.min(0.1, t - A.lastUpd); A.lastUpd = t;
-      var G = TB.G, p = TB.player, st = G.state, active = st === 'countdown' || st === 'race' || st === 'finishing';
+      var G = TB.G, p = rider || TB.player, st = G.state, active = st === 'countdown' || st === 'race' || st === 'finishing';
       var down = p && p.crashT >= 0, run = active && !down; // (the game says "off" while finishing; the bike still coasts, so ignore `on` there)
       if (!active) { A._silence(t); return; }
       pct = clamp(pct, 0, 1.05);
@@ -151,12 +151,13 @@
       // ---- wind, tyres, gravel
       var rough = p ? clamp((Math.abs(p.x) - 0.9) * 8, 0, 1) : 0, gust = 0.85 + 0.15 * Math.sin(t * 1.9) * Math.sin(t * 0.7 + 1);
       set(A.W.bp.frequency, 350 + pct * 2400, t, 0.1);
-      set(A.W.g.gain, active ? Math.pow(pct, 2.2) * 0.34 * gust : 0, t, 0.15);
+      var shelter = p ? p.draft || 0 : 0, scrub = p && !down ? p.scrub || 0 : 0;
+      set(A.W.g.gain, active ? Math.pow(pct, 2.2) * 0.34 * gust * (1 - 0.65 * shelter) : 0, t, 0.15);
       set(A.Rd.lp.frequency, 140 + pct * 260 + rough * 160, t, 0.1);
       set(A.Rd.g.gain, (down ? 0 : pct * 0.5) * (1 + rough * 1.2), t, 0.1);
       var scrape = down ? clamp(pct * 3, 0, 1) : 0;
-      set(A.Gv.bp.frequency, down ? 2200 : 1100 + pct * 700, t, 0.1);
-      set(A.Gv.g.gain, Math.max(rough * clamp(pct * 1.5, 0, 1) * 0.55, scrape * 0.9), t, 0.06);
+      set(A.Gv.bp.frequency, down ? 2200 : 1100 + pct * 700 + scrub * 850, t, 0.1);
+      set(A.Gv.g.gain, Math.max(rough * clamp(pct * 1.5, 0, 1) * 0.55, scrape * 0.9, scrub * 0.38), t, 0.06);
       // ---- rivals, traffic passing
       A._others(t, dt, p, pct);
     } catch (e) {}

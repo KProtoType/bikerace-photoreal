@@ -24,6 +24,7 @@
         }
         if (I.hitCode('KeyT') && TB.canDuo()) { G.duo = !G.duo; TB.audio.menu(); }
         if (I.hitCode('KeyV')) TB.toggleAutoGasKb();
+        if (I.hitCode('KeyH') && !G.duo && TB.tracks[G.sel].trial) { TB.startRace(G.sel, true); break; }
         if (I.hitCode('KeyG')) { G.state = 'garage'; G.gsel = save.bike; TB.audio.menu(); }
         if (I.hit('confirm')) {
           if (save.unlocked[G.sel]) TB.startRace(G.sel);
@@ -31,7 +32,10 @@
         }
         break;
       case 'results':
-        if (I.hit('confirm')) { G.state = 'garage'; G.gsel = save.bike; TB.audio.menu(); }
+        if (G.practice) {
+          if (I.hit('back')) { G.state = 'select'; G.sel = G.trackIdx; TB.audio.menu(); }
+          else if (I.hit('confirm')) TB.startRace(G.trackIdx, true);
+        } else if (I.hit('confirm')) { G.state = 'garage'; G.gsel = save.bike; TB.audio.menu(); }
         break;
       case 'garage':
         if (I.hit('left')) { G.gsel = (G.gsel + 3) % 4; TB.audio.menu(); }

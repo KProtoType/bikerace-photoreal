@@ -252,6 +252,33 @@ function sortParts(group, skip) {
 }
 function setFar(rig, f) { if (rig.isFar === f) return; rig.isFar = f; for (const o of rig.small) { o.visible = f < 2; if (o.geometry.boundingSphere.radius >= 0.1) o.castShadow = f < 1; } }
 
+// Bake a neutral pose from a fresh race rig once. The ghost costs one draw call
+// and owns no lights, shadows, collision bodies, or copies of the bike textures.
+export function makeGhostBike(rig) {
+  poseRider(rig.rider, { lean: 0, speedK: 0.8 });
+  rig.lean.updateWorldMatrix(true, true);
+  const inverse = rig.lean.matrixWorld.clone().invert(), local = new THREE.Matrix4();
+  const vertex = new THREE.Vector3(), vertices = [];
+  rig.lean.traverse((node) => {
+    if (!node.isMesh || node.geometry.boundingSphere.radius < 0.10) return;
+    const geometry = node.geometry, points = geometry.getAttribute('position'), index = geometry.index;
+    local.multiplyMatrices(inverse, node.matrixWorld);
+    const count = index ? index.count : points.count;
+    for (let i = 0; i < count; i++) {
+      vertex.fromBufferAttribute(points, index ? index.getX(i) : i).applyMatrix4(local);
+      vertices.push(vertex.x, vertex.y, vertex.z);
+    }
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({
+    color: '#96f1ff', emissive: '#38707b', transparent: true, opacity: 0.36, depthWrite: false
+  }));
+  mesh.name = 'Personal best ghost'; mesh.visible = false;
+  return mesh;
+}
+
 // ------------------------------------------------------------------ RacerRig (bike + rider + dynamic lights + suspension)
 export class RacerRig {
   constructor(look, isPlayer) {
@@ -306,6 +333,12 @@ export class RacerRig {
     for (const m of this.rider.mats) tuneMaterial(m, 'rider', photoreal);
     const recv = photoreal && PERF.selfShadows;
     this.group.traverse((o) => { if (o.isMesh && o !== this.blob) o.receiveShadow = recv; });
+  }
+
+  dispose() {
+    for (const material of this.allBikeMats.concat(this.rider.mats)) material.dispose();
+    this.blob.geometry.dispose(); this.blob.material.dispose();
+    if (this.headlight) this.headlight.dispose();
   }
 
   far(f) { setFar(this, f); }
@@ -419,6 +452,11 @@ export class TrafficRig {
     const recv = photoreal && PERF.selfShadows;
     this.group.traverse((o) => { if (o.isMesh && o !== this.blob) o.receiveShadow = recv; });
     this.blob.visible = photoreal;
+  }
+
+  dispose() {
+    for (const material of this.mats) material.dispose();
+    this.blob.geometry.dispose(); this.blob.material.dispose();
   }
 
   far(f) { setFar(this, f); }

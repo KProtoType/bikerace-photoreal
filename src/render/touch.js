@@ -26,7 +26,7 @@ export function createTouch(TB) {
   // ------------------------------------------------------------------ holding keys
   const holds = {}; // key code -> set of sources holding it
   function hold(code, src) { (holds[code] || (holds[code] = new Set())).add(src); I.press(code); }
-  function unhold(code, src) { const s = holds[code]; if (!s) return; s.delete(src); if (!s.size) I.release(code); }
+  function unhold(code, src) { const s = holds[code]; if (s && s.delete(src) && !s.size) I.release(code); }
   function tap(code) { I.press(code); I.release(code); } // one key press (the game sees it at the next step)
   const active = new Map(); // pointer id -> { el, code, side }
   function releaseAll() {
@@ -99,6 +99,7 @@ export function createTouch(TB) {
         case 'level': { const n = TB.save.levels[TB.save.level + 1] ? 'ArrowUp' : 'ArrowDown'; tap(n); break; }
         case 'players': tap('KeyT'); break;
         case 'garage': tap('KeyG'); break;
+        case 'hairpin': tap('KeyH'); break;
         case 'go': case 'next': tap('Enter'); break;
         case 'gback': tap('Space'); break;
         case 'gprev': tap('ArrowLeft'); break;
@@ -119,9 +120,9 @@ export function createTouch(TB) {
   });
   // title + results: a tap anywhere continues
   window.addEventListener('pointerdown', (e) => {
-    if (!T.on || !fresh() || e.target.closest('[data-act]')) return;
+    if (!T.on || !fresh() || e.target.closest('[data-act], #gfx-bar')) return;
     if (G.state === 'title') tap('Enter');
-    else if (G.state === 'results') tap('Enter');
+    else if (G.state === 'results' && !G.practice) tap('Enter');
   });
 
   // ------------------------------------------------------------------ audio unlock (iOS needs this inside a real tap)

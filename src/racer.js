@@ -53,6 +53,7 @@
       TB.rivals.noteFall(r.z);
     }
     r.crashT = 0; r.crashDir = dir || (Math.random() < 0.5 ? -1 : 1); r.crashKind = reason; r.atkT = 0; r.vx = 0; r.crashes++;
+    r.wake = null; r.draft = 0; r.slingshot = 0; r.scrub = 0; r.slide = 0; r.brake = false;
     RC.emit({ type: 'crash', r: r, speed: r.speed });
     if (r.isPlayer) { RC.shake(r, 22); TB.audio.crash(); TB.hud.toast(r.label + (reason === 'ko' ? 'KNOCKED OFF!' : reason === 'offroad' ? 'OFF THE ROAD!' : 'WIPEOUT!'), '#ff5a3c'); }
     else if (TB.humans && TB.humans.some(function (h) { return Math.abs(r.z - h.z) < 6000; })) TB.audio.crash();
@@ -113,8 +114,11 @@
 
   // Sideways push of a curve (same formula for everyone). Positive curve pushes toward -x.
   RC.curvePush = function (r, dt, seg, handle) {
-    var sp = r.speed / r.maxSp;
-    return dt * 2 * sp * sp * seg.curve * 0.26 * RC.CURVE_PUSH * (seg.sharp || 1) / (handle || 1);
+    return dt * RC.curveDemand(r.speed, seg, handle);
+  };
+  RC.curveDemand = function (speed, seg, handle) {
+    var sp = speed / C.baseMax;
+    return 2 * sp * sp * seg.curve * 0.26 * RC.CURVE_PUSH * (seg.sharp || 1) / (handle || 1);
   };
 
   // Roadside objects (shared by player and rivals). Grazing one at the very edge mostly just slows you down.

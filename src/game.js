@@ -74,19 +74,28 @@
   function hitBy(i, n) { return G.duo ? !!I.edge[DUO_KEYS[i][n]] : I.hit(n); }
   function others(h) { return TB.humans.filter(function (o) { return o !== h; }).concat(V.list); }
 
-  TB.startRace = function (idx) {
-    var track = TB.tracks[idx], bike = TB.bikes[TB.save.bike], duo = G.duo && TB.canDuo();
+  TB.startRace = function (idx, practice) {
+    var track = TB.tracks[idx], bike = TB.bikes[TB.save.bike], duo = G.duo && TB.canDuo() && !practice;
+    G.practice = !!(practice && track.trial); G.assisted = !!TB.autoDemo;
     G.duo = duo;
     R.build(track); G.builtIdx = idx; G.trackIdx = idx;
     var p = (TB.player = TB.playerCtl.create(bike, 0, duo)), s = V.slot(7);
     p.x = s.x; p.z = s.z;
     TB.humans = [p];
     if (duo) { var p2 = TB.playerCtl.create(bike, 1, true), s2 = V.slot(8); p2.x = s2.x; p2.z = s2.z; TB.humans.push(p2); }
-    V.init(track, TB.levels[TB.save.level], duo); T.init(track, R.finishZ);
+    if (G.practice) {
+      p.x = 0; p.z = track.trial.start * C.segL;
+      G.finishZ = track.trial.finish * C.segL;
+      V.list = []; T.list = [];
+    } else {
+      G.finishZ = R.finishZ;
+      V.init(track, TB.levels[TB.save.level], duo); T.init(track, R.finishZ);
+    }
     G.raceId = (G.raceId || 0) + 1;
-    G.koCash = 0; G.ending = false; G.raceTime = 0; G.cd = 3; G.lastCd = 4; G.fin = 0; G.goFlash = 0; G.place = 9; G.total = V.list.length + TB.humans.length;
+    G.koCash = 0; G.ending = false; G.raceTime = 0; G.cd = G.practice ? 1.5 : 3; G.lastCd = 4; G.fin = 0; G.goFlash = 0; G.place = 9; G.total = V.list.length + TB.humans.length;
     TB.hud.clear(); RC.fx.length = 0;
     G.state = 'countdown';
+    TB.timing.begin();
   };
 
   function ranking(p) {
@@ -96,6 +105,11 @@
   }
 
   function finishRace() {
+    if (G.practice) {
+      G.results = { practice: true, time: TB.player.finishTime };
+      G.state = 'results'; TB.audio.engine(0, 0, false);
+      return;
+    }
     var i, r, entries = [], humans = TB.humans, level = TB.levels[TB.save.level];
     for (i = 0; i < V.list.length; i++) {
       r = V.list[i];
@@ -151,22 +165,27 @@
       G.cd -= dt;
       var n = Math.ceil(G.cd);
       if (n !== G.lastCd && n > 0) { G.lastCd = n; TB.audio.beep(440, 0.15, 0.25); }
-      if (G.cd <= 0) { G.state = st = 'race'; G.raceTime = 0; G.goFlash = 0.9; TB.audio.go(); }
+      if (G.cd <= 0) {
+        G.state = st = 'race'; G.raceTime = 0; G.goFlash = 0.9;
+        if (G.practice) p.speed = R.track.trial.entryMph / C.mphK;
+        TB.audio.go();
+      }
     }
     if (G.goFlash > 0) G.goFlash -= dt;
     var racing = st === 'race';
 
-    var humans = TB.humans;
+    var humans = TB.humans, prevZ = p.z;
     humans.forEach(function (h, n) {
       c = { up: heldBy(n, 'up'), down: heldBy(n, 'down'), left: heldBy(n, 'left'), right: heldBy(n, 'right') };
       if (TB.autoGasActive()) c.up = !c.down; // auto-gas: the throttle is held for you, and braking (down / S) always wins over it
-      TB.playerCtl.update(h, dt, c, racing);
+      var field = others(h);
+      TB.playerCtl.update(h, dt, c, racing, field);
       if (racing && h.crashT < 0 && !h.finished) {
         if (hitBy(n, 'punchL')) K.start(h, 'punch', -1);
         if (hitBy(n, 'punchR')) K.start(h, 'punch', 1);
-        if (hitBy(n, 'kick')) { t = K.nearest(h, others(h)); K.start(h, 'kick', t ? (t.x < h.x ? -1 : 1) : 1); }
+        if (hitBy(n, 'kick')) { t = K.nearest(h, field); K.start(h, 'kick', t ? (t.x < h.x ? -1 : 1) : 1); }
       }
-      K.update(h, others(h));
+      K.update(h, field);
     });
     V.update(dt, G, humans);
     T.update(dt, R.finishZ);
@@ -193,24 +212,25 @@
     if (G.bump > 0) G.bump -= dt;
 
     if (racing || st === 'finishing') G.raceTime += dt;
+    if (racing) TB.timing.step(p, prevZ, G.raceTime, dt);
     humans.forEach(function (h) {
       if (h.finished) return;
       h.place = ranking(h);
-      if (h.z >= R.finishZ) { // (a player who ran out of health is only down for a while, so everyone finishes)
-        h.finished = true; h.finishTime = G.raceTime;
-        TB.audio.go(); TB.hud.toast(h.label + 'FINISHED  ' + U.fmtTime(G.raceTime), '#ffd23f');
+      if (h.z >= G.finishZ) {
+        h.finished = true; h.finishTime = TB.timing.run ? TB.timing.run.time : G.raceTime;
+        TB.audio.go(); TB.hud.toast(h.label + 'FINISHED  ' + U.fmtTime(h.finishTime), '#ffd23f');
       }
     });
     G.place = p.place;
     if (!G.ending && humans.every(function (h) { return h.finished; })) { // the race ends when every player has finished
-      G.ending = true; G.fin = 3.2; G.state = 'finishing';
+      G.ending = true; G.fin = G.practice ? 0.8 : 3.2; G.state = 'finishing';
     } else if (G.ending) {
       G.fin -= dt;
       if (G.fin <= 0) finishRace();
     }
 
     var loud = humans.reduce(function (a, h) { return h.crashT < 0 && h.speed / h.maxSp > a.speed / a.maxSp ? h : a; }, p); // one engine sound: the faster bike
-    TB.audio.engine(loud.speed / loud.maxSp, loud.throttle || 0, loud.crashT < 0 && G.state !== 'finishing');
+    TB.audio.engine(loud.speed / loud.maxSp, loud.throttle || 0, loud.crashT < 0 && G.state !== 'finishing', loud);
     TB.audio.music(true, R.track.musicRoot);
   }
 
@@ -236,6 +256,8 @@
     TB.startRace(Math.min(2, +m[1]));
     var mz = /z=([\d.]+)/.exec(hash), mf = /find=(ridge|hairpin)/.exec(hash), mo = /off=(\d+)/.exec(hash);
     if (mz || mf) {
+      G.assisted = true;
+      if (TB.timing.run) { TB.timing.run.invalid = 'Practice jump'; TB.timing.run.best = null; }
       var p = TB.player, nz = mz ? R.finishZ * Math.min(0.97, +mz[1]) : 0, d, i;
       if (mf) { // jump to the first ridge segment, or the first hairpin after the given z
         var from = Math.floor(nz / C.segL);
