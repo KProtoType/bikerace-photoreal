@@ -44,6 +44,10 @@
 .bootlogo { font: italic 900 min(6vw,10vh)/1.1 Arial, sans-serif; letter-spacing: -.05em; }
 #bootmsg { color: inherit; line-height: 1.5; font-size: clamp(11px,1.2vw,18px); }
 #retry { width: auto; margin: 1.4em auto; }
+/* Solo trials have no other riders. Leave the approach to the turn visible. */
+#hud.trial-hud .h-pos { width: max-content; gap: 12px; padding-inline: 15px; }
+#hud.trial-hud .h-pos .t { color: var(--amber); }
+body:has(#hud.on.trial-hud) #touch .fight { display: none; }
 @media (pointer: coarse), (hover: none) {
   #launch .keyboard { display: none; }
   #launch .phone { display: block; }
