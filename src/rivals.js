@@ -187,7 +187,7 @@
   function fallCheck(r, seg, dt) {
     var cd = V.cd[seg.index], hd = V.HILL_K * Math.max(0, V.hd[seg.index] - 0.25), sp = r.speed / r.maxSp;
     var load = sp * sp * (cd + hd);
-    var tol = V.TOL * (0.7 + 0.6 * r.skill) * r.handle * r.cornerK * TB.road.grip;
+    var tol = V.TOL * (0.7 + 0.6 * r.skill) * r.handle * r.cornerK;
     if (load <= tol || Math.random() > V.FALL_RATE * r.fallK * (load / tol - 1) * dt) return;
     var kind = hd > cd ? 'hill' : seg.sharp > 1.5 ? 'hairpin' : 'bend';
     if (RC.crash(r, kind, seg.curve >= 0 ? -1 : 1)) RC.hurt(r, 10);
@@ -195,7 +195,6 @@
 
   V.update = function (dt, G, humans) {
     var racing = G.state === 'race' || G.state === 'finishing', finishZ = TB.road.finishZ, i, j;
-    var grip = TB.road.grip;
     var lanes = TB.road.track.lanes, baseCand = [], eliteCand = [], k;
     if (racing) V.clock += dt;
     for (k = 0; k < lanes.length; k++) {
@@ -227,9 +226,9 @@
 
       var player = target(r, humans), seg = TB.road.segAt(r.z), obs = obstacles(r, humans), ac = Math.abs(seg.curve);
       // rivals read the road ahead and brake for what is coming (higher-tier riders brake later and harder)
-      var aheadDist = (2600 + 800 * r.dodgeK) / grip;
+      var aheadDist = 2600 + 800 * r.dodgeK;
       var ahead2 = TB.road.segAt(r.z + aheadDist), ac2 = Math.max(ac, Math.abs(ahead2.curve));
-      var hpLead = r.speed * U.lerp(0.9, 0.62, r.dodgeK) / grip;
+      var hpLead = r.speed * U.lerp(0.9, 0.62, r.dodgeK);
       var aheadHp = TB.road.segAt(r.z + hpLead);
       var hairpin = seg.sharp > 1.2 || ahead2.sharp > 1.2 || aheadHp.sharp > 1.2;
       var dzP = r.z - player.z, chasing = !player.finished && player.health > 0 ? U.clamp(-dzP / r.chaseDist, 0, 1) : 0;
@@ -238,7 +237,7 @@
       var hd2 = Math.max(V.hd[seg.index], V.hd[Math.min(TB.road.N - 1, seg.index + 14)]); // steep way down just ahead: good riders ease off
       var cPen = Math.min(0.38, ac2 * 0.07 * (1.4 - 0.55 * r.skill) / r.cornerK) * (1 - 0.3 * outclass);
       var hPen = Math.min(0.2, hd2 * 0.1 * (1.3 - r.skill) / r.cornerK);
-      var desired = r.maxSp * (1 - cPen / grip) * (1 - hPen);
+      var desired = r.maxSp * (1 - cPen) * (1 - hPen);
 
       if (!player.finished && player.health > 0) { // keep the fight alive: chase a player who has got away, ease off slightly when far ahead
         if (dzP < 0) {
@@ -337,13 +336,13 @@
       }
       if (r.finished) desired = 0;
 
-      if (hairpin) desired = Math.min(desired, r.maxSp * V.HAIRPIN_SPEED * (1.25 - 0.3 * r.skill) * r.cornerK * Math.sqrt(grip));
+      if (hairpin) desired = Math.min(desired, r.maxSp * V.HAIRPIN_SPEED * (1.25 - 0.3 * r.skill) * r.cornerK);
       var sp = r.speed / r.maxSp;
       var lowTorque = 1 + (r.accelK - 1) * 0.42 * (1 - sp);
       var acc = (r.maxSp / 6) * r.accelK * lowTorque * (1 + outclass * (1 + 0.35 * r.dodgeK));
       var brakeRate = ahead || hairpin ? (r.maxSp / 2.4) * (1 + 0.85 * r.dodgeK) : acc * 1.5;
       if (r.speed < desired) r.speed = Math.min(desired, r.speed + acc * dt);
-      else r.speed = Math.max(desired, r.speed - brakeRate * grip * dt);
+      else r.speed = Math.max(desired, r.speed - brakeRate * dt);
 
       var oz = r.z;
       sp = r.speed / r.maxSp;
@@ -356,7 +355,7 @@
       }
       var evadeBoost = evadingTraffic ? 1 + 0.55 * r.dodgeK : 1;
       var auth = (r.slip > 0 ? 0.15 : hairpin ? 3.6 : 2.1) * r.handle * evadeBoost * (0.35 + 0.65 * sp);
-      var step = U.clamp(r.targetX - r.x, -auth * grip * dt, auth * grip * dt);
+      var step = U.clamp(r.targetX - r.x, -auth * dt, auth * dt);
       r.x += step + r.vx * dt - RC.curvePush(r, dt, seg, r.handle);
       RC.clampX(r, seg, dt);
       r.lean += ((step / dt) * 0.8 - r.lean) * Math.min(1, dt * 8);
@@ -371,10 +370,8 @@
 
       var t = r.crashT < 0 ? TB.traffic.hit(r, 100, 220) : null;
       if (t) RC.trafficContact(r, t);
-      if (r.crashT >= 0) continue;
       for (j = 0; j < V.list.length; j++) { // rivals nudge each other apart
         var o = V.list[j];
-        if (o.crashT >= 0) continue;
         if (o !== r && Math.abs(o.z - r.z) < 200 && Math.abs(o.x - r.x) < 0.14) { r.x += (r.x >= o.x ? 1 : -1) * 0.02; if (o.z > r.z) r.speed = Math.min(r.speed, o.speed); }
       }
       if (!r.finished && r.z >= finishZ) { r.finished = true; r.finishTime = G.raceTime; }

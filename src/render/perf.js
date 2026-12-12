@@ -3,7 +3,6 @@
 export const ASSET_BASE = './';
 
 const hash = window.location.hash || '';
-const compact = document.documentElement.hasAttribute('data-compact');
 const coarse = !!(window.matchMedia && (window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(hover: none)').matches));
 const touchy = coarse || (navigator.maxTouchPoints || 0) > 1;
 const smallScreen = Math.min(window.screen.width || 9999, window.screen.height || 9999) <= 820;
@@ -99,33 +98,20 @@ export const WEATHER_MODES = ['sunny', 'golden', 'rain'];
 export const WEATHER_LABELS = { sunny: 'SUNNY', golden: 'GOLDEN HOUR', rain: 'POST-RAIN' };
 export const QUALITY_ORDER = ['ultra', 'high', 'balanced'];
 
-// The smaller model and texture set is served only under /bikerace2/.
-// Keep its quality preference independent of the full-size edition.
-const qualityKey = compact ? 'throttleBrawl.compact.quality' : 'throttleBrawl.preview.quality';
-if (compact) {
-  for (const tier of Object.values(QUALITY_TIERS)) tier.texSize = '1k';
-  Object.assign(QUALITY_TIERS.balanced, {
-    dprCap: 1, pixels: 720000, minRatio: 0.55, msaa: 0, bloom: false,
-    shadowSize: 512, selfShadows: false, sceneryKeep: 0.45,
-    hiDist: 40, viewDist: 360, fogMul: 0.75, cheapTerrain: true, terrainCells: 60000
-  });
-}
-
 let savedTier = null;
 let savedWeather = null;
 try {
-  savedTier = window.localStorage.getItem(qualityKey);
+  savedTier = window.localStorage.getItem('throttleBrawl.preview.quality');
   savedWeather = window.localStorage.getItem('throttleBrawl.preview.weather');
 } catch (e) { /* ignore */ }
 
 const hashTier = (/[#&]q=(ultra|high|balanced)/.exec(hash) || [])[1];
 const hashWeather = (/[#&]w=(sunny|golden|rain)/.exec(hash) || [])[1];
-const startTier = hashTier || (QUALITY_TIERS[savedTier] ? savedTier : (compact || mobile ? 'balanced' : 'high'));
+const startTier = hashTier || (QUALITY_TIERS[savedTier] ? savedTier : (mobile ? 'balanced' : 'high'));
 const startWeather = hashWeather || (WEATHER_MODES.includes(savedWeather) ? savedWeather : 'sunny');
 
 export const PERF = Object.assign({
   mobile,
-  compact,
   tier: startTier,
   weather: startWeather,
   photoreal: !/[#&]original/.test(hash)
@@ -135,18 +121,16 @@ export function setQualityTier(tier) {
   if (!QUALITY_TIERS[tier]) return false;
   PERF.tier = tier;
   Object.assign(PERF, QUALITY_TIERS[tier]);
-  try { window.localStorage.setItem(qualityKey, tier); } catch (e) { /* ignore */ }
+  try { window.localStorage.setItem('throttleBrawl.preview.quality', tier); } catch (e) { /* ignore */ }
   return true;
 }
 
 export function setWeatherMode(mode) {
   if (!WEATHER_MODES.includes(mode)) return false;
   PERF.weather = mode;
-  window.TB.road.setWet(mode === 'rain');
   try { window.localStorage.setItem('throttleBrawl.preview.weather', mode); } catch (e) { /* ignore */ }
   return true;
 }
 
 window.TB = window.TB || {};
 window.TB.perf = PERF;
-window.TB.road.setWet(startWeather === 'rain');

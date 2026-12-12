@@ -236,13 +236,12 @@ export function createFX(scene) {
       const wet = ENV_STATE.uWetness.value;
 
       // Crashing slide sparks
-      if (r.fall && Math.abs(r.fall.roll) > 0.94 && Math.abs(r.x) <= 1 &&
-          Math.random() < Math.min(1, spdMps * dt * 2.4 * PERF.particles)) {
-        this.burstSparks(fr.x, fr.y, fr.z, fx, fz, Math.min(5, Math.ceil(spdMps / 6)));
+      if (r.crashT >= 0 && r.crashT < 1.8 && Math.random() < 0.75 * PERF.particles) {
+        this.burstSparks(fr.x, fr.y, fr.z, fx, fz, 3);
       }
 
       // Off-road gravel / sand dust plume
-      if (Math.abs(r.x) > 0.92 && Math.random() < Math.min(1, spdMps / 22) * PERF.particles) {
+      if (Math.abs(r.x) > 0.92 && r.crashT < 0 && Math.random() < Math.min(1, spdMps / 22) * PERF.particles) {
         const dc = DUST_COLORS[kind] || DUST_COLORS.alpine;
         const shade = 0.85 + Math.random() * 0.3;
         smoke.emit(

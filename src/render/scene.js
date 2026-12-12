@@ -557,8 +557,7 @@ export function createScene(canvas) {
       envU.sunAmt.value = PERF.photoreal ? (PERF.weather === 'rain' ? 0.35 : 1.0) : 0.0;
       envU.hdrSun.value = PERF.photoreal ? (PERF.weather === 'golden' ? 42.0 : 32.0) : 0.0;
       if (api.envMap) api.envMap.dispose();
-      const size = PERF.compact && PERF.tier === 'balanced' ? 64 : 256;
-      api.envMap = pmrem.fromScene(envScene, 0.015, 0.1, 100, { size }).texture;
+      api.envMap = pmrem.fromScene(envScene, 0.015).texture;
       scene.environment = api.envMap;
       scene.environmentIntensity = a.envInt;
 

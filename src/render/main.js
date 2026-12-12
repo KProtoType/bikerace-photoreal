@@ -2,8 +2,8 @@
 // particle FX, live weather/quality/compare controls, camera, HUD and input.
 import * as THREE from 'three';
 import { createScene } from './scene.js';
-import { loadVehicleAssets, RacerRig, TrafficRig, makeGhostBike } from './vehicles.js';
-import * as scenery from './props.js';
+import { loadVehicleAssets, RacerRig, TrafficRig } from './vehicles.js';
+import { makeProps } from './props.js';
 import { buildWorld } from './world.js';
 import { createUI } from './ui.js';
 import { loadLook, ENV_STATE, setAnisotropy } from './materials.js';
@@ -21,7 +21,6 @@ const hash = window.location.hash || '';
 const param = (k, d) => { const m = new RegExp('[#&]' + k + '=([^&]+)').exec(hash); return m ? m[1] : d; };
 
 async function main() {
-  if (TB.startupAudio) TB.audio.init();
   const ui = createUI(TB);
   const touch = createTouch(TB);
   const fit = () => { const s = Math.min(window.innerWidth / TB.W, window.innerHeight / TB.H); document.getElementById('stage').style.setProperty('--s', s.toFixed(4)); };
@@ -34,27 +33,12 @@ async function main() {
   const setFxHalf = (duo) => { document.body.classList.toggle('duo', duo); speedfx[1].style.display = hitfx[1].style.display = duo ? 'block' : 'none'; };
   const fxLayer = document.getElementById('fx');
 
-  const launcher = document.getElementById('launch');
-  ui.bootMsg('Loading bikes and scenery…');
-  let sc;
-  try { sc = createScene(document.getElementById('game')); }
-  catch (error) {
-    if (!/WebGL context/i.test(error.message)) throw error;
-    launcher?.close();
-    ui.bootMsg('3D graphics unavailable. Enable graphics acceleration or open this game in a browser with WebGL 2.');
-    return;
-  }
+  ui.bootMsg('Loading photoreal bikes & textures...');
+  const sc = createScene(document.getElementById('game'));
   TB.sc = sc;
   const fx3d = createFX(sc.scene);
-  // On the compact site start all three downloads together. Reuse loadLook's
-  // cache when the requested world is mounted.
-  if (PERF.compact) {
-    const initial = TB.tracks[Number(param('race', param('sel', 0)))] || TB.tracks[0];
-    const bikes = loadVehicleAssets(fraction => ui.bootMsg(fraction === 1
-      ? 'Preparing track…' : 'Loading vehicles · ' + Math.round(100 * fraction) + '%'));
-    await Promise.all([scenery.propsReady, bikes, loadLook(initial.env.kind, sc.renderer)]);
-  } else await loadVehicleAssets();
-  const props = scenery.makeProps();
+  await loadVehicleAssets();
+  const props = makeProps();
   const { scene, camera, camera2 } = sc;
   TB.duoAllowed = !PERF.mobile;
   sc.onSplit = (on) => { if (worlds[curWorld]) worlds[curWorld].treeShadows(!on); };
@@ -64,13 +48,6 @@ async function main() {
   const btnQuality = document.getElementById('gfx-quality');
   const btnCompare = document.getElementById('gfx-compare');
   const fpsEl = document.getElementById('gfx-fps');
-  const gfxToggle = document.getElementById('gfx-toggle');
-  gfxToggle.addEventListener('click', () => {
-    gfxToggle.setAttribute('aria-expanded', String(gfxToggle.getAttribute('aria-expanded') !== 'true'));
-  });
-  document.addEventListener('pointerdown', (e) => {
-    if (!e.target.closest('#gfx-bar')) gfxToggle.setAttribute('aria-expanded', 'false');
-  });
 
   function syncToolbar() {
     if (btnWeather) btnWeather.textContent = 'WEATHER: ' + (WEATHER_LABELS[PERF.weather] || 'SUNNY');
@@ -140,27 +117,19 @@ async function main() {
     scene.add(worlds[idx].root);
     curWorld = idx;
     fx3d.clear();
-    if (window.__tbReady) ui.hideBoot();
-    else ui.bootMsg('Starting ' + track.name + '…');
+    ui.hideBoot();
     lastTs = 0;
   }
 
   // ---------------------------------------------------------------- rigs
   let rigs = [], trafficRigs = [], showRig = null, showKey = '';
-  let ghost = null;
-  const replayPose = {};
   const frA = {}, frB = {};
-  function clearRigs() {
-    for (const { rig } of rigs.concat(trafficRigs)) { scene.remove(rig.group); rig.dispose(); }
-    rigs = []; trafficRigs = [];
-    if (ghost) ghost.visible = false;
-  }
-  function clearShow() { if (showRig) { scene.remove(showRig.group); showRig.dispose(); showRig = null; } showKey = ''; }
+  function clearRigs() { for (const r of rigs) scene.remove(r.rig.group); for (const t of trafficRigs) scene.remove(t.rig.group); rigs = []; trafficRigs = []; }
+  function clearShow() { if (showRig) { scene.remove(showRig.group); showRig = null; } showKey = ''; }
   function setupRace() {
     clearRigs(); clearShow(); fx3d.clear();
     const add = (r) => { const rig = new RacerRig({ body: r.body, suit: r.suit, helmet: r.helmet }, r.isPlayer); scene.add(rig.group); rigs.push({ r, rig }); };
     TB.humans.forEach(add); TB.rivals.list.forEach(add);
-    if (!ghost && !G.duo) { ghost = makeGhostBike(rigs[0].rig); scene.add(ghost); }
     TB.traffic.list.forEach((t) => { const rig = new TrafficRig(t); scene.add(rig.group); trafficRigs.push({ t, rig }); });
     cams.forEach((c) => { c.init = false; }); popEls.forEach((p) => p.el.remove()); popEls = [];
   }
@@ -176,37 +145,20 @@ async function main() {
   const makeCam = (camera) => ({ camera, init: false, x: 0, y: 0, z: 0, th: 0, fov: 62, lag: 0, shakeT: 0, roll: 0, kick: 0, prevSp: 0, crashK: 0 });
   const cams = [makeCam(camera), makeCam(camera2)];
   const look = new THREE.Vector3(), pos = new THREE.Vector3();
-  const fA = {}, fB = {}, fC = {}, fallFocus = {};
+  const fA = {}, fB = {}, fC = {};
   const FOLLOW = 9;
   function chaseCamera(cam, r, dt, speedK, shake, fovAdd = 0) {
     const camera = cam.camera;
-    if (G.state === 'paused' && cam.init) return;
     cam.crashK += ((r.crashT >= 0 && (r.crashT < 2 || r.health <= 0) ? 1 : 0) - cam.crashK) * (1 - Math.exp(-dt * 3));
-    // Compensate for the chase spring's lag using actual travel since the
-    // previous frame. A frozen frame or a respawn has no forward lead.
-    const travel = cam.init ? (r.z - cam.lastZ) * S : 0;
-    cam.lastZ = r.z;
-    const trail = r.crashT < 0 && dt > 0 && travel > 0 && travel < dt * 90 + 1.4
-      ? Math.min(14, travel / Math.expm1(FOLLOW * dt)) : 0;
-    const rider = r.fall && r.fall.rider;
-    const anchor = rider ? Math.min(r.z, rider.z) : r.z;
-    const zBack = Math.max(0, anchor - (4.4 + 1.5 * speedK + 2.2 * cam.crashK - trail) / S);
+    const trail = r.crashT >= 0 ? 0 : r.speed * S / FOLLOW;
+    const zBack = Math.max(0, r.z - (4.4 + 1.5 * speedK + 2.2 * cam.crashK - trail) / S);
     R.frame(r.z, r.x, fA);
     R.frame(zBack, r.x * 0.78, fB);
     R.frame(r.z + (14 + (r.crashT >= 0 ? 0 : r.speed * S / 3.2)) / S, r.x * 0.5, fC);
     const k = cam.init ? 1 - Math.exp(-dt * FOLLOW) : 1, kz = cam.init ? 1 - Math.exp(-dt * 3.2) : 1;
-    const body = r.suspension;
-    const heave = body && !rider ? body.heave * 0.35 - body.pitch * 0.45 : 0;
-    const tx = fB.x, ty = fB.y + 1.5 + 0.4 * speedK + 1.2 * cam.crashK + heave, tz = fB.z;
+    const tx = fB.x, ty = fB.y + 1.5 + 0.4 * speedK + 0.9 * cam.crashK, tz = fB.z;
     cam.x += (tx - cam.x) * k; cam.z += (tz - cam.z) * k; cam.y += (ty - cam.y) * k;
-    let lx = fC.x, lz = fC.z, ly = fC.y + 1.35;
-    if (rider) {
-      R.frame(rider.z, rider.x, fallFocus);
-      const focus = Math.min(1, cam.crashK * 1.65);
-      lx += ((fA.x + fallFocus.x) * 0.5 - lx) * focus;
-      lz += ((fA.z + fallFocus.z) * 0.5 - lz) * focus;
-      ly += ((fA.y + fallFocus.y + rider.y) * 0.5 + 0.22 - ly) * focus;
-    }
+    const lx = fC.x, lz = fC.z, ly = fC.y + 1.35;
     if (!cam.init) { cam.lx = lx; cam.ly = ly; cam.lz = lz; }
     cam.lx += (lx - cam.lx) * kz; cam.ly += (ly - cam.ly) * k; cam.lz += (lz - cam.lz) * kz;
     cam.init = true;
@@ -268,8 +220,9 @@ async function main() {
         if (e.r.isPlayer) { hitFlash[e.r.idx] = 0.8; touch.vibrate([60, 40, 90]); }
         const rigObj = rigs.find((x) => x.r === e.r);
         if (rigObj) {
+          const gp = rigObj.rig.group.position;
           R.frame(e.r.z, e.r.x, frA);
-          fx3d.burstSparks(frA.x, frA.y + 0.15, frA.z, Math.sin(frA.th), -Math.cos(frA.th), Math.min(32, Math.round(e.speed * S * 0.8)));
+          fx3d.burstSparks(gp.x, gp.y + 0.15, gp.z, Math.sin(frA.th), -Math.cos(frA.th), 26);
         }
       }
     }
@@ -278,16 +231,9 @@ async function main() {
 
   // ---------------------------------------------------------------- input
   const BLOCK = { ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Space: 1, Backspace: 1 };
-  // The HTML launcher accepts input even before Three.js loads. Build the
-  // starting grid while the rider is choosing, without starting the clock.
-  if (launcher && (launcher.open || launcher.returnValue)) {
-    await ensureWorld(0);
-    if (launcher.open) await new Promise(resolve => launcher.addEventListener('close', resolve, { once: true }));
-  }
   window.addEventListener('keydown', (e) => {
     TB.audio.init();
     if (!e.repeat) {
-      if (G.state === 'garage' && e.code === 'KeyR') { document.getElementById('gar-rev').click(); return; }
       if (e.code === 'KeyO') { cycleWeather(); return; }
       if (e.code === 'KeyU') { cycleQuality(); return; }
       if (e.code === 'KeyI') { toggleCompare(); return; }
@@ -302,13 +248,9 @@ async function main() {
   // ---------------------------------------------------------------- start-up state
   TB.loadSave();
   let stopAt = parseFloat(param('stop', '0')) || 0, simTime = 0, auto = /[#&]auto/.test(hash);
-  TB.autoDemo = auto;
   const autoStart = TB.debugStart(hash);
   if (!autoStart) {
-    if (launcher?.returnValue === 'race') TB.startRace(0);
-    else if (launcher?.returnValue === 'trial' || /[#&]hairpin(?:&|$)/.test(hash)) TB.startRace(0, true);
-    else if (launcher?.returnValue === 'select') G.state = 'select';
-    else if (/garage/.test(hash)) { G.state = 'garage'; G.gsel = parseInt(param('bike', '0'), 10) || 0; }
+    if (/garage/.test(hash)) { G.state = 'garage'; G.gsel = parseInt(param('bike', '0'), 10) || 0; }
     else if (/select/.test(hash)) { G.state = 'select'; G.sel = parseInt(param('sel', '0'), 10) || 0; }
   }
   const demoR = { z: 0, x: 0, speed: 9000, maxSp: 11000, lean: 0, wobPh: 0, wob: 0, flash: 0, shield: 0, crashT: -1, atkT: 0, atkDur: 0.3, atkType: 'punch', atkSide: 1 };
@@ -376,24 +318,14 @@ async function main() {
           const r = x.r; R.frame(r.z, r.x, frA);
           const far = humans.every((h) => Math.abs(r.z - h.z) > 150000);
           x.rig.group.visible = !far; if (far) continue;
-          x.rig.update(r, frA, G.state === 'paused' ? 0 : dt); x.rig.far(farFrom(x.rig.group));
-          if (x.rig.isFar < 2 && G.state !== 'paused') fx3d.emitWheelFX(r, frA, trackKind, dt);
+          x.rig.update(r, frA, dt); x.rig.far(farFrom(x.rig.group));
+          if (x.rig.isFar < 2) fx3d.emitWheelFX(r, frA, trackKind, dt);
         }
         for (const x of trafficRigs) {
           const far = humans.every((h) => Math.abs(x.t.z - h.z) > 150000);
           x.rig.group.visible = !far; if (far) continue;
           R.frame(x.t.z, x.t.x, frB); x.rig.update(x.t, frB, dt); x.rig.far(farFrom(x.rig.group));
           if (x.rig.isFar < 1) fx3d.emitTrafficSpray(x.t, frB);
-        }
-        if (ghost) {
-          ghost.visible = TB.timing.pose(G.raceTime, replayPose) && Math.abs(replayPose.z - TB.player.z) * S < 240;
-          if (ghost.visible) {
-            R.frame(replayPose.z, replayPose.x, frB);
-            ghost.position.set(frB.x, frB.y, frB.z);
-            ghost.rotation.set(-frB.pitch, Math.PI - frB.th, replayPose.lean * 0.55 + frB.bank, 'YXZ');
-            const gap = Math.abs(replayPose.z - TB.player.z) * S;
-            ghost.material.opacity = Math.min(0.38, 0.10 + gap * 0.08);
-          }
         }
         humans.forEach((h, i) => {
           const speedK = Math.min(1, h.speed / (C.baseMax * 1.2));
@@ -410,7 +342,7 @@ async function main() {
           const z = ridgeStartZ(); R.frame(z, 0.25, frA);
           showRig.update(Object.assign(demoR, { speed: 0, lean: 0 }), frA, dt);
           if (G.state === 'title') orbitCamera(frA, 0.5 + G.t * 0.16, 6.6, 1.5, 0.8, -2.5);
-          else orbitCamera(frA, 0.9 + G.t * 0.35, 5.5, 1.3, 0.83, 0);
+          else orbitCamera(frA, 0.9 + G.t * 0.35, 5.2, 1.3, 1.05, 0);
         } else {
           ensureShowRig(TB.save.bike);
           const z0 = Math.min(R.finishZ * 0.25, 60000), span = Math.min(R.finishZ * 0.35, 110000);
@@ -455,16 +387,9 @@ async function main() {
         if (perfAcc > 1.8) { const avg = perfAcc / perfN; perfAcc = 0; perfN = 0; if (avg > 1 / 40 && sc.getRatio() > PERF.minRatio + 0.01) { const r = Math.max(PERF.minRatio, sc.getRatio() * Math.max(0.75, Math.min(0.92, Math.sqrt(1 / 48 / avg)))); sc.setRatio(r); } }
       }
       window.__tbStopTime = stopAt; if (stopAt && simTime >= stopAt) window.__tbDone = true;
-      if (!window.__tbReady) { window.__tbReady = true; ui.hideBoot(); }
+      if (!window.__tbReady) { window.__tbReady = true; ui.hideBoot(); document.title = 'Bikerace — Photoreal Preview'; }
     } catch (e) { showError(e); building = false; }
   }
   requestAnimationFrame(frame);
 }
-main().catch((e) => {
-  document.getElementById('launch')?.close();
-  if (PERF.compact) {
-    document.getElementById('bootmsg').textContent = 'Could not start the race. Check your connection and try again.';
-    document.getElementById('retry').hidden = false;
-  }
-  showError(e);
-});
+main().catch((e) => { showError(e); });

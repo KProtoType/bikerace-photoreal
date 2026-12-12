@@ -9,9 +9,9 @@
     roadW: 1500,          // road half width (world units), set per track
     S: 0.004,             // world units -> metres in the 3D scene
     YS: 0.4,              // extra vertical scale applied to hills in the 3D scene
-    baseMax: 12000        // reference top speed (world units / second)
+    baseMax: 12000,       // reference top speed (world units / second)
+    mphK: 0.0125          // world speed -> mph
   };
-  TB.C.mphK = TB.C.S * 2.23693629; // metres/second to mph, at the road's actual scale
 
   var U = (TB.util = {});
   U.clamp = function (v, a, b) { return v < a ? a : (v > b ? b : v); };

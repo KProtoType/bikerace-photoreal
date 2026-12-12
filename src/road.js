@@ -4,13 +4,6 @@
   'use strict';
   var TB = window.TB, C = TB.C, U = TB.util;
   var R = (TB.road = { segs: [], N: 0, track: null, finishIdx: 0, startIdx: 6, finishZ: 0, length: 0 });
-  R.grip = 1;
-  R.setWet = function (wet) {
-    var grip = wet ? 0.74 : 1;
-    if (grip === R.grip) return;
-    R.grip = grip;
-    if (TB.timing) TB.timing.surfaceChanged();
-  };
 
   // ---------------------------------------------------------------- building a track
   function genTrack(track, rng, add, lastY, count) {

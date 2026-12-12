@@ -187,7 +187,6 @@ export function buildWorld(TB, track, props, renderer, look) {
     sg.receiveShadow = true; root.add(sg);
   }
   gantry(R.finishIdx, 'FINISH'); gantry(R.startIdx, 'START');
-  if (track.trial) gantry(track.trial.finish, 'SPLIT');
 
   // ------------------------------------------------------------------ water
   let water = null;
